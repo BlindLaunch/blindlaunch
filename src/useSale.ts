@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
-import type { DeploymentQuote, Session } from "./chain";
+import type { DeploymentQuote, Session, PendingTx } from "./chain";
 import type { Receipt, OnChain } from "./model";
 import { allocate, examples, type Bids } from "./allocation.mts";
 
@@ -11,7 +11,8 @@ export function useSale(t: (en: string, zh: string) => string) {
     Boolean(initialAddress) || location.hash === "#testnet",
   );
   const [addr, setAddr] = useState(initialAddress);
-  const [guided, setGuided] = useState(false);
+  const [guided, setGuided] = useState(true);
+  const [walletName, setWalletName] = useState("");
   const [quote, setQuote] = useState<DeploymentQuote>();
   const [wallet, setWallet] = useState<Session>();
   const [chain, setChain] = useState<OnChain>();
@@ -21,7 +22,8 @@ export function useSale(t: (en: string, zh: string) => string) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [tx, setTx] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const [pending, setPending] = useState<PendingTx>();
   const [confirmed, record] = useState<RecordLink[]>([]);
   const active = useRef<AbortController | null>(null);
   const sequence = useRef(0);
@@ -44,24 +46,24 @@ export function useSale(t: (en: string, zh: string) => string) {
   function reset() {
     active.current?.abort();
     active.current = null;
-    record([]);
+    // Public transaction links belong to the wallet and round, not to a tab.
     setQuote(undefined);
     sequence.current++;
     rev.current++;
     setChain(undefined);
     setBusy("");
     setError("");
+    setRefreshError("");
     setReceipt(undefined);
     setSample(examples[0]);
     setInput(String(examples[0][2]));
     setStage(0);
-    setTx("");
   }
   function toggle(goLive: boolean) {
     if (live !== goLive) {
       reset();
       setLive(goLive);
-      if (!goLive) setWallet(undefined);
+
       history.replaceState(
         null,
         "",
@@ -71,7 +73,10 @@ export function useSale(t: (en: string, zh: string) => string) {
     }
   }
   function disconnect() {
-    reset();
+    if (live) reset();
+    record([]);
+    setPending(undefined);
+    setWalletName("");
     setWallet(undefined);
   }
   useEffect(() => {
@@ -88,7 +93,7 @@ export function useSale(t: (en: string, zh: string) => string) {
       w?.removeListener?.("chainChanged", changed);
       w?.removeListener?.("disconnect", changed);
     };
-  }, [wallet]);
+  }, [wallet, live]);
   useEffect(() => {
     function hide() {
       if (document.visibilityState === "hidden" && live) setReceipt(undefined);
@@ -124,6 +129,21 @@ export function useSale(t: (en: string, zh: string) => string) {
       return t(
         "Contract does not match this build. Check the sale link.",
         "合约与当前版本不匹配，请确认链接。",
+      );
+    if (reason === "PREFLIGHT_TIMEOUT")
+      return t(
+        "The testnet check timed out. Retry the check in your wallet network.",
+        "测试网预检超时，请检查钱包网络后重试。",
+      );
+    if (reason === "REVERTED")
+      return t(
+        "The transaction reverted. Refresh before trying again.",
+        "交易执行失败。请刷新链上状态后再操作。",
+      );
+    if (reason === "PENDING")
+      return t(
+        "The transaction is still pending. Check again shortly.",
+        "还没有收到链上回执，请稍后再查。",
       );
     if (reason === "RUNTIME")
       return t(
@@ -167,20 +187,28 @@ export function useSale(t: (en: string, zh: string) => string) {
     const id = ++rev.current;
     const { snapshot } = await import("./chain");
     const result = await snapshot(s, a);
-    if (id === rev.current) setChain(result);
+    if (id === rev.current) {
+      setChain(result);
+      setRefreshError("");
+    }
   }
   useEffect(() => {
     if (!live || !wallet || !addr || busy || claimed) return;
     let dead = false;
     const reload = () =>
       refresh().catch((e) => {
-        if (!dead) setError(message(e));
+        if (!dead) setRefreshError(message(e));
       });
     reload();
     const timer = setInterval(reload, 12000);
+    const onVisible = () => {
+      if (!document.hidden) reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       dead = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [live, wallet, addr, busy, claimed]);
   const action:
@@ -214,11 +242,14 @@ export function useSale(t: (en: string, zh: string) => string) {
                     ? "waiting"
                     : "join";
   async function run(
-    op: typeof action | "check" = action,
+    op: typeof action | "check" | "recheck" = action,
     selected?: BrowserWallet,
+    name = "",
   ) {
     if (busy || active.current || (op === "join" && !valid)) return;
+    if (live && pending && op !== "recheck") return;
     const id = ++sequence.current;
+    rev.current++;
     const current = () => sequence.current === id;
     setError("");
     if (!live) {
@@ -230,17 +261,20 @@ export function useSale(t: (en: string, zh: string) => string) {
     }
     const controller = new AbortController();
     active.current = controller;
+    let submitted = live ? pending : undefined;
     const confirmedTx = (link: RecordLink) => {
       if (current()) {
         record((rows) =>
           rows.some((row) => row.hash === link.hash) ? rows : [...rows, link],
         );
-        setTx("");
+        submitted = undefined;
+        setPending(undefined);
       }
     };
-    const report = (hash: string) => {
+    const report = (tx: PendingTx) => {
       if (current()) {
-        setTx(hash);
+        submitted = tx;
+        setPending(tx);
         setBusy(t("Confirming…", "等待区块确认…"));
       }
     };
@@ -248,7 +282,8 @@ export function useSale(t: (en: string, zh: string) => string) {
       if (current()) setBusy(t("Check wallet…", "请在钱包确认…"));
     };
     const checking = op === "check" || op === "deploy";
-    if (checking) setBusy(t("Checking deployment…", "正在预检部署条件…"));
+    if (op === "recheck") setBusy(t("Checking receipt…", "正在核对交易回执…"));
+    else if (checking) setBusy(t("Checking deployment…", "正在预检部署条件…"));
     else ready();
     try {
       const api = await import("./chain");
@@ -256,9 +291,31 @@ export function useSale(t: (en: string, zh: string) => string) {
       if (op === "connect") {
         if (!selected) return;
         const w = await api.connect(selected);
-        if (current()) setWallet(w);
+        if (current()) {
+          setWalletName(name);
+          setWallet(w);
+        }
       } else if (wallet) {
-        if (op === "check") {
+        if (op === "recheck" && pending) {
+          const link = await api.confirmPending(
+            wallet,
+            pending,
+            controller.signal,
+          );
+          if (!current()) return;
+          confirmedTx(link);
+          if (pending.action === "deploy") {
+            setAddr(pending.address);
+            history.replaceState(
+              null,
+              "",
+              location.pathname + "?sale=" + pending.address,
+            );
+          } else {
+            setInput("");
+            setChain(undefined);
+          }
+        } else if (op === "check") {
           setQuote(undefined);
           const result = await api.previewDeployment(
             wallet,
@@ -301,6 +358,7 @@ export function useSale(t: (en: string, zh: string) => string) {
           );
           if (current()) {
             setInput("");
+            setChain(undefined);
             await refresh();
           }
         }
@@ -308,7 +366,32 @@ export function useSale(t: (en: string, zh: string) => string) {
     } catch (e) {
       if (current()) {
         if (checking) setQuote(undefined);
-        setError(message(e));
+        const failed = e as {
+          receipt?: { status?: number };
+          cancelled?: boolean;
+          code?: string;
+        } | null;
+        const replaced = failed?.code === "TRANSACTION_REPLACED";
+        if (
+          submitted &&
+          (failed?.receipt?.status === 0 ||
+            (replaced && failed?.cancelled) ||
+            (e as Error)?.message === "REVERTED")
+        ) {
+          setPending(undefined);
+          setError(replaced ? message(e) : message(Error("REVERTED")));
+        } else if (
+          submitted &&
+          !replaced &&
+          (e as Error)?.message !== "PENDING"
+        ) {
+          setError(
+            t(
+              "Confirmation unavailable. Check the transaction below without resending.",
+              "暂时无法确认交易，请核对下方交易记录，无需重新发送。",
+            ),
+          );
+        } else setError(message(e));
       }
     } finally {
       if (current()) {
@@ -318,14 +401,17 @@ export function useSale(t: (en: string, zh: string) => string) {
     }
   }
   function clearAddress() {
+    if (pending || busy) return;
     reset();
+    record([]);
     setAddr("");
     history.replaceState(null, "", location.pathname + "#testnet");
   }
   return {
     inspect(address: string) {
-      if (!live || wallet || busy) return;
+      if (!live || addr || busy || pending || active.current) return;
       reset();
+      record([]);
       setAddr(address);
       history.replaceState(
         null,
@@ -344,16 +430,17 @@ export function useSale(t: (en: string, zh: string) => string) {
     guided: addr ? !!chain?.guided : guided,
     quote,
     setGuided(next: boolean) {
-      if (busy || next === guided) return;
+      if (busy || pending || next === guided) return;
       setGuided(next);
       setQuote(undefined);
       setError("");
     },
     wallet,
+    walletName,
     live,
     addr,
     toggle,
-    tx,
+    tx: live ? pending?.hash || "" : "",
     confirmed,
     clearAddress,
     chain,
@@ -371,7 +458,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     stage,
     action,
     run,
-    error,
+    error: error || refreshError,
     busy,
     receipt,
     reset,

@@ -10,7 +10,7 @@ import {
 
 export function useWalletPicker(
   active: boolean,
-  connect: (wallet: BrowserWallet) => void,
+  connect: (wallet: BrowserWallet, name: string) => void,
   t: (en: string, zh: string) => string,
 ) {
   const [choices, setChoices] = useState<WalletChoice[]>([]);
@@ -69,7 +69,7 @@ export function useWalletPicker(
     const found = requestWallets();
     setChoices(found);
     if (found.length === 1) {
-      connect(found[0].provider);
+      connect(found[0].provider, found[0].name);
       return;
     }
     setChecking(false);
@@ -119,7 +119,7 @@ export function useWalletPicker(
                     key={index}
                     onClick={() => {
                       setOpen(false);
-                      connect(provider);
+                      connect(provider, name);
                     }}
                   >
                     <Wallet size={19} />
@@ -138,7 +138,7 @@ export function useWalletPicker(
                 <p>
                   {t(
                     "This tab cannot see a wallet yet.",
-                    "当前标签页还没有收到钱包扩展的连接接口。",
+                    "此页面还没有识别到钱包。",
                   )}
                 </p>
                 <ol>
@@ -151,7 +151,7 @@ export function useWalletPicker(
                   <li>
                     {t(
                       "Check that the extension can access this site.",
-                      "检查扩展是否允许访问当前网站。",
+                      "请在扩展设置中允许访问本站",
                     )}{" "}
                     <bdi>{location.hostname}</bdi>
                   </li>

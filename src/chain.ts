@@ -5,15 +5,73 @@ import {
   getAddress,
   formatEther,
   keccak256,
+  isError,
+  type TransactionResponse,
 } from "ethers";
 import { ensureTestnet } from "./testnet.mts";
 import data from "./saleBuild.mts";
 import guidedData from "./guidedBuild.mts";
 import type { OnChain } from "./model";
 import { confirmLink } from "./journal.mts";
-import type { RecordLink } from "./journal.mts";
+import type { Action, RecordLink } from "./journal.mts";
 import type { BrowserWallet } from "./wallets";
 type Confirmed = (entry: RecordLink) => void;
+export type PendingTx = { hash: string; address: string; action: Action };
+
+async function waitForConfirmation(
+  session: Session,
+  tx: TransactionResponse,
+  address: string,
+  action: Action,
+  report: (pending: PendingTx) => void,
+  confirmed: Confirmed,
+  signal: AbortSignal,
+) {
+  let hash = tx.hash;
+  report({ hash, address, action });
+  const receipt = await tx.wait(1, 60000).catch((e: unknown) => {
+    // A wallet speed-up replaces the hash, even if the call is unchanged.
+    if (
+      !isError(e, "TRANSACTION_REPLACED") ||
+      e.cancelled ||
+      e.reason !== "repriced"
+    )
+      throw e;
+    hash = e.replacement.hash;
+    report({ hash, address, action });
+    return e.receipt;
+  });
+  signal.throwIfAborted();
+  if (!receipt) throw Error("PENDING");
+  if (receipt.status === 0) throw Error("REVERTED");
+  const { link } = confirmLink(action, hash, address, receipt, session.account);
+  if (action === "deploy") await verified(session, address);
+  signal.throwIfAborted();
+  confirmed(link);
+}
+
+export async function confirmPending(
+  session: Session,
+  pending: PendingTx,
+  signal: AbortSignal,
+) {
+  await check(session);
+  signal.throwIfAborted();
+  const receipt = await session.provider.getTransactionReceipt(pending.hash);
+  if (!receipt) throw Error("PENDING");
+  if (receipt.status === 0) throw Error("REVERTED");
+  const { link } = confirmLink(
+    pending.action,
+    pending.hash,
+    pending.address,
+    receipt,
+    session.account,
+  );
+  if (pending.action === "deploy") await verified(session, pending.address);
+  await check(session);
+  signal.throwIfAborted();
+  return link;
+}
 
 export async function connect(w: BrowserWallet) {
   // Ask the selected extension for access before requesting a switch. Some
@@ -41,6 +99,23 @@ export type DeploymentQuote = {
 };
 
 export async function previewDeployment(
+  session: Session,
+  guided: boolean,
+  signal: AbortSignal,
+): Promise<DeploymentQuote> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      estimateDeployment(session, guided, signal),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(Error("PREFLIGHT_TIMEOUT")), 25000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function estimateDeployment(
   session: Session,
   guided: boolean,
   signal: AbortSignal,
@@ -79,7 +154,7 @@ export async function previewDeployment(
 
 export async function deploy(
   session: Session,
-  report: (h: string) => void,
+  report: (pending: PendingTx) => void,
   guided: boolean,
   confirmed: Confirmed,
   signal: AbortSignal,
@@ -97,13 +172,15 @@ export async function deploy(
   ready();
   const result = await factory.deploy();
   const tx = result.deploymentTransaction()!;
-  report(tx.hash);
-  const receipt = await tx.wait();
-  if (!receipt) throw Error("RECEIPT");
-  signal.throwIfAborted();
   const address = await result.getAddress();
-  confirmed(
-    confirmLink("deploy", tx.hash, address, receipt, session.account).link,
+  await waitForConfirmation(
+    session,
+    tx,
+    address,
+    "deploy",
+    report,
+    confirmed,
+    signal,
   );
   return address;
 }
@@ -149,12 +226,13 @@ export async function write(
   address: string,
   action: "join" | "settle" | "claim",
   amount: number,
-  report: (h: string) => void,
+  report: (pending: PendingTx) => void,
   ready: () => void,
   confirmed: Confirmed,
   signal: AbortSignal,
 ) {
   const { sale } = await verified(session, address);
+  signal.throwIfAborted();
   let args: string[] = [];
   if (action === "join") {
     if (!Number.isInteger(amount) || amount < 1 || amount > 3000)
@@ -188,12 +266,14 @@ export async function write(
   signal.throwIfAborted();
   ready();
   const tx = await sale[action](...args);
-  report(tx.hash);
-  const receipt = await tx.wait();
-  if (!receipt) throw Error("RECEIPT");
-  signal.throwIfAborted();
-  confirmed(
-    confirmLink(action, tx.hash, address, receipt, session.account).link,
+  await waitForConfirmation(
+    session,
+    tx,
+    address,
+    action,
+    report,
+    confirmed,
+    signal,
   );
 }
 export async function openReceipt(

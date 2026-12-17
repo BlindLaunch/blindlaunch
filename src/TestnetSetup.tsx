@@ -1,0 +1,508 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  CircleCheck,
+  Clock3,
+  Copy,
+  Droplets,
+  FileCheck2,
+  LockKeyhole,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+  Wallet,
+  X,
+} from "lucide-react";
+import type { useSale } from "./useSale";
+import { short, fmt } from "./model";
+import { allocate, examples } from "./allocation.mts";
+import Orbit from "./Orbit";
+import PublicRoundPanel from "./PublicRoundPanel";
+
+type Sale = ReturnType<typeof useSale>;
+type Translate = (en: string, zh: string) => string;
+type Props = { s: Sale; t: Translate };
+const faucet = "https://www.bnbchain.org/en/testnet-faucet";
+
+function CopyAccount({ account, t }: { account: string; t: Translate }) {
+  const [result, set] = useState<"copy" | "manual">();
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(
+      () => set(undefined),
+      result === "copy" ? 2100 : 12000,
+    );
+    return () => clearTimeout(timer);
+  }, [result]);
+  return result === "manual" ? (
+    <input
+      className="manual-copy"
+      readOnly
+      aria-label={t("Wallet address", "钱包地址")}
+      value={account}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+    />
+  ) : (
+    <button
+      type="button"
+      className="copy-account"
+      title={account}
+      aria-live="polite"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(account);
+          set("copy");
+        } catch {
+          set("manual");
+        }
+      }}
+    >
+      {result === "copy" ? (
+        <>
+          <Check />
+          {t("Copied", "已复制")}
+        </>
+      ) : (
+        <>
+          <Copy />
+          {t("Copy address", "复制地址")}
+        </>
+      )}
+    </button>
+  );
+}
+
+export function AccountDialog({ s, t, close }: Props & { close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      className="wallet-picker account-dialog"
+      aria-labelledby="account-title"
+      ref={ref}
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <article>
+        <div className="title">
+          <h2 id="account-title">
+            {s.walletName || t("Connected wallet", "已连接的钱包")}
+          </h2>
+          <button aria-label={t("Close", "关闭")} onClick={close}>
+            <X />
+          </button>
+        </div>
+        <p>BSC Testnet · 97</p>
+        <code>{s.wallet?.account}</code>
+        {s.wallet && <CopyAccount account={s.wallet.account} t={t} />}
+        {s.tx && (
+          <p>
+            {t(
+              "A transaction is awaiting confirmation. Save its hash before disconnecting.",
+              "有一笔交易待确认，请先保存交易哈希。",
+            )}
+          </p>
+        )}
+        {s.confirmed.length > 0 && (
+          <p>
+            {t(
+              "Save your transaction links before disconnecting. Disconnecting clears this session’s list.",
+              "断开会清空本次交易列表，需要保留时请先导出记录。",
+            )}
+          </p>
+        )}
+        <button
+          className="wallet-retry"
+          onClick={() => {
+            close();
+            s.disconnect();
+          }}
+        >
+          <LogOut />
+          {t("Disconnect", "断开连接")}
+        </button>
+      </article>
+    </dialog>
+  );
+}
+
+export function RoundClock({
+  deadline,
+  timestamp,
+  t,
+}: {
+  deadline: number;
+  timestamp: number;
+  t: Translate;
+}) {
+  const [clock, setClock] = useState({ timestamp, elapsed: 0 });
+  useEffect(() => {
+    const at = performance.now();
+    function update() {
+      setClock({
+        timestamp,
+        elapsed: Math.floor((performance.now() - at) / 1000),
+      });
+    }
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [timestamp]);
+  const left = Math.max(
+    0,
+    deadline - timestamp - (clock.timestamp === timestamp ? clock.elapsed : 0),
+  );
+  return (
+    <span className={"round-clock" + (left <= 90 ? " soon" : "")}>
+      <Clock3 />
+      {left === 0 ? (
+        t("Checking deadline…", "等待区块确认截止时间…")
+      ) : (
+        <>
+          {t("Bidding ends in", "距截止约")}{" "}
+          <b>
+            {String(Math.floor(left / 60)).padStart(2, "0")}:
+            {String(left % 60).padStart(2, "0")}
+          </b>
+        </>
+      )}
+    </span>
+  );
+}
+
+function SampleSplit({ t }: { t: Translate }) {
+  const [bid, setBid] = useState(examples[0][2]);
+  const { allocation, refund } = allocate([examples[0][0], examples[0][1], bid])
+    .orders[2];
+  return (
+    <div className="split-trial">
+      <div className="split-choices">
+        <b>{t("Sample bid", "示例试算")}</b>
+        <div role="group" aria-label={t("Sample credits", "试算积分")}>
+          {[900, 1800, 3000].map((v) => (
+            <button key={v} aria-pressed={v === bid} onClick={() => setBid(v)}>
+              {fmt(v)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="split-bar" aria-hidden="true">
+        <i style={{ width: (allocation * 100) / bid + "%" }} />
+      </div>
+      <div className="split-values" aria-live="polite">
+        <span>
+          {t("Fill", "分配")} <b>{fmt(allocation)} NOVA</b>
+        </span>
+        <span>
+          {t("Refund", "退回")}{" "}
+          <b>
+            {fmt(refund)} {t("credits", "积分")}
+          </b>
+        </span>
+      </div>
+    </div>
+  );
+}
+function Preview({ s, t }: Props) {
+  return (
+    <section className="round-preview">
+      <div className="hero">
+        <Orbit />
+        <div className="kicker">
+          <span className="dot" />
+          {t("ROUND PREVIEW", "轮次预览")}
+        </div>
+        <h2>Nova Protocol</h2>
+        <div className="nova-facts">
+          <b>3,000 NOVA</b>
+          <i /> {t("3 seats", "3 个席位")}
+        </div>
+      </div>
+      <div className="preview-body">
+        <div className="between">
+          <h3>{t("Seat plan", "席位安排")}</h3>
+          <span>
+            <Clock3 />
+            {t("10 min window", "认购时间 10 分钟")}
+          </span>
+        </div>
+        {[0, 1, 2].map((i) => {
+          const mine = s.guided && i === 2;
+          const sample = s.guided && !mine;
+          return (
+            <div key={i} className={"planned-seat" + (mine ? " yours" : "")}>
+              <i>0{i + 1}</i>
+              <b>
+                {mine
+                  ? t("Last seat", "最后一席")
+                  : sample
+                    ? t("Public example", "公开样例")
+                    : t("Open seat", "待认购")}
+              </b>
+              <span>
+                {sample ? (
+                  <>
+                    {i === 0 ? "600" : "2,400"} {t("credits", "积分")}
+                  </>
+                ) : (
+                  <>
+                    <LockKeyhole />
+                    {t("Sealed bid", "加密认购")}
+                  </>
+                )}
+              </span>
+            </div>
+          );
+        })}
+        {s.guided ? (
+          <SampleSplit t={t} />
+        ) : (
+          <p className="preview-note">
+            {t(
+              "Share the round link with two other participants after deployment. Seats are filled in order of submission.",
+              "部署后将链接发给另外两个参与者。席位按提交顺序分配。",
+            )}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function TestnetSetup({
+  s,
+  t,
+  walletLabel,
+  start,
+}: Props & { walletLabel: string; start: () => void }) {
+  const { wallet, quote: q, guided, busy } = s;
+  const step = !wallet ? 0 : q?.funded || s.tx ? 2 : 1;
+  const low = q && !q.funded;
+  const name = s.walletName || walletLabel || t("Browser wallet", "浏览器钱包");
+  const modes = [
+    {
+      value: true,
+      title: t("One wallet", "单钱包演示"),
+      desc: t("2 public examples", "另两席用公开样例"),
+      icon: UserRound,
+    },
+    {
+      value: false,
+      title: t("Three wallets", "三钱包协作"),
+      desc: t("Invite 2 participants", "邀请另外两人参与"),
+      icon: UsersRound,
+    },
+  ];
+  return (
+    <>
+      <div className="setup-grid">
+        <section className="panel bid setup-panel">
+          <div className="title">
+            <h1>{t("Create a test round", "创建测试轮次")}</h1>
+            <span className="network-chip">
+              <span className="dot" />
+              BSC · 97
+            </span>
+          </div>
+          <ol className="setup-steps">
+            {[
+              t("Connect", "连接钱包"),
+              t("Check", "部署预检"),
+              t("Deploy", "确认部署"),
+            ].map((title, i) => (
+              <li
+                key={i}
+                aria-current={i === step ? "step" : undefined}
+                className={i < step ? "passed" : ""}
+              >
+                <i>{i < step ? <Check /> : i + 1}</i>
+                {title}
+              </li>
+            ))}
+          </ol>
+          <div
+            className="round-kind"
+            role="group"
+            aria-label={t("Round type", "轮次类型")}
+          >
+            {modes.map(({ value, title, desc, icon: Icon }) => (
+              <button
+                type="button"
+                key={title}
+                disabled={!!busy || !!s.tx}
+                aria-pressed={guided === value}
+                onClick={() => s.setGuided(value)}
+              >
+                <Icon />
+                <i>{guided === value && <Check />}</i>
+                <b>{title}</b>
+                <small>{desc}</small>
+              </button>
+            ))}
+          </div>
+          <p className="round-rule">
+            {guided
+              ? t(
+                  "The last seat is open to anyone for 10 minutes after deployment. Submit your bid before sharing the link.",
+                  "部署后有 10 分钟认购。最后一席向所有人开放，请先认购再分享链接。",
+                )
+              : t(
+                  "The first bid starts a 10-minute window. Anyone can settle when all three seats fill or time runs out.",
+                  "第一笔认购开始 10 分钟计时。满三席或到期后，任何人都可以结算。",
+                )}
+          </p>
+          <div className="setup-wallet">
+            <Wallet />
+            <div>
+              <b className="wallet-name">{name}</b>
+              <small>
+                {wallet
+                  ? short(wallet.account)
+                  : t("Connect a test account", "请选择测试账号")}
+              </small>
+            </div>
+            {wallet ? (
+              <CopyAccount account={wallet.account} t={t} />
+            ) : (
+              <span>{t("Not connected", "未连接")}</span>
+            )}
+          </div>
+          {q && (
+            <section className="deploy-quote" aria-live="polite">
+              <div className="between">
+                <strong>
+                  <ShieldCheck />
+                  {t("Simulated code matches", "合约代码核验通过")}
+                </strong>
+                {q.funded && (
+                  <button
+                    disabled={!!busy || !!s.tx}
+                    onClick={() => s.run("check")}
+                  >
+                    <RefreshCw />
+                    {t("Refresh estimate", "刷新估算")}
+                  </button>
+                )}
+              </div>
+              <span>
+                {t("Balance", "测试币余额")}
+                <b>{q.balance} tBNB</b>
+              </span>
+              <span>
+                {t("Est. deployment fee", "预计部署费用")}
+                <b>{q.fee} tBNB</b>
+              </span>
+              {low && (
+                <em>
+                  {t(
+                    "Insufficient test BNB. Copy your address, get tBNB below, then check again.",
+                    "测试币不足。复制上方地址，在下方领取 tBNB 后重新预检。",
+                  )}
+                </em>
+              )}
+            </section>
+          )}
+          <div className="setup-foot">
+            <div className="faucet-line">
+              <span>
+                {t("Gas uses test tokens only", "仅用测试币支付 Gas")}
+              </span>
+              <a href={faucet} target="_blank" rel="noreferrer">
+                <Droplets />
+                {t("Get tBNB", "领取测试币 tBNB")}
+                <ArrowUpRight />
+              </a>
+            </div>
+            <button
+              className="primary"
+              disabled={!!busy}
+              onClick={(event) => {
+                if (event.detail > 1) return;
+                if (s.tx) return s.run("recheck");
+                if (!wallet) return start();
+                return s.run(q?.funded ? "deploy" : "check");
+              }}
+            >
+              {busy ? (
+                <RefreshCw className="spin" />
+              ) : s.tx ? (
+                <RefreshCw />
+              ) : step === 0 ? (
+                <Wallet />
+              ) : step === 1 ? (
+                <FileCheck2 />
+              ) : (
+                <ArrowRight />
+              )}
+              {busy ||
+                (s.tx
+                  ? t("Check transaction", "重新核对交易")
+                  : step === 0
+                    ? t("Connect wallet", "连接钱包")
+                    : step === 1
+                      ? t("Check setup · No signature", "部署预检 · 无需签名")
+                      : guided
+                        ? t("Deploy guided round", "部署单钱包演示")
+                        : t("Deploy test round", "部署测试轮次"))}
+            </button>
+            {s.error && (
+              <p className="error" role="alert">
+                {s.error}
+              </p>
+            )}
+            {s.tx && (
+              <a
+                className="hash"
+                href={"https://testnet.bscscan.com/tx/" + s.tx}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Review transaction", "核对交易")} {short(s.tx)}
+                <ArrowUpRight />
+              </a>
+            )}
+            <div className="caption" aria-live="polite">
+              {step === 2 ? <CircleCheck /> : <ShieldCheck />}
+              {s.tx
+                ? t(
+                    "Checks your existing transaction without resending it.",
+                    "只核对已有交易，不会重新发送。",
+                  )
+                : step === 0
+                  ? t(
+                      "Connect and switch networks without signing a transaction.",
+                      "连接并切换到测试网，无需交易签名。",
+                    )
+                  : step === 1
+                    ? t(
+                        "Checks the contract, balance and gas. No transaction.",
+                        "只读检查合约、余额和 Gas，不发送交易。",
+                      )
+                    : t(
+                        "Review in your wallet. Value must be 0 tBNB. Later steps also use gas.",
+                        "请在钱包核对转账金额为 0 tBNB。后续操作还需 Gas。",
+                      )}
+            </div>
+          </div>
+        </section>
+        <Preview s={s} t={t} />
+      </div>
+      {!busy && !s.tx && (
+        <div className="setup-inspect">
+          <PublicRoundPanel t={t} addr="" open={s.inspect} />
+        </div>
+      )}
+    </>
+  );
+}

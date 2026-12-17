@@ -88,7 +88,18 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
           }
           try {
             const { normalizeSale } = await import("./publicRound.mts");
-            const address = normalizeSale(input);
+            let candidate = input.trim();
+            if (/^https?:/i.test(candidate)) {
+              const link = new URL(candidate);
+              if (
+                link.origin !== location.origin ||
+                link.pathname !== location.pathname ||
+                link.searchParams.getAll("sale").length !== 1
+              )
+                throw Error("BAD_ADDRESS");
+              candidate = link.searchParams.get("sale") || "";
+            }
+            const address = normalizeSale(candidate);
             if (address === addr) refresh((n) => n + 1);
             else open(address);
           } catch {
@@ -101,8 +112,8 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
           aria-label={t("Contract address", "合约地址")}
           value={input}
           autoComplete="off"
-          placeholder="0x…"
-          maxLength={44}
+          placeholder={t("0x… or invitation link", "0x… 合约地址或邀请链接")}
+          maxLength={512}
           disabled={busy}
           onChange={(e) => {
             save(undefined);

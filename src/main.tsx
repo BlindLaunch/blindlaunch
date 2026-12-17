@@ -7,6 +7,7 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
+  Clock3,
   Copy,
   Eye,
   EyeOff,
@@ -38,6 +39,8 @@ import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
 import { useWalletPicker } from "./WalletPicker";
+import TestnetSetup, { AccountDialog, RoundClock } from "./TestnetSetup";
+import "./setup.css";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 
@@ -55,7 +58,7 @@ function App() {
   const s = useSale(t);
   const wallets = useWalletPicker(
     s.live && !s.wallet,
-    (w) => s.run("connect", w),
+    (w, name) => s.run("connect", w, name),
     t,
   );
   type Page = "simulation" | "verify" | "testnet" | "compare" | "trace";
@@ -86,6 +89,10 @@ function App() {
           : ""),
     );
   }
+  const [accountOpen, showAccount] = useState(false);
+  useEffect(() => {
+    if (!s.wallet) showAccount(false);
+  }, [s.wallet]);
   const [help, setHelp] = useState(false);
   const dlg = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState("");
@@ -140,24 +147,14 @@ function App() {
           ? 1
           : 0;
   const preview = s.action === "join";
-  const needsCheck = s.action === "deploy" && !s.quote?.funded;
   const c = s.chain;
-  const left = c?.deadline ? Math.max(0, c.deadline - c.timestamp) : 0;
   const receipt = s.receipt;
   const info = {
     connect: t(
       "Use a browser wallet on BSC Testnet (97). Only test BNB is used for gas.",
       "请用浏览器钱包连接 BSC 测试网（97），仅需 tBNB 支付 Gas。",
     ),
-    deploy: s.guided
-      ? t(
-          "The first two seats are public examples. Submit one encrypted bid within ten minutes of deployment. The last seat is open to anyone.",
-          "前两席是公开样例。部署后 10 分钟内提交一笔加密认购即可结算。第三席向所有人开放。",
-        )
-      : t(
-          "Start a three-seat sale. The ten-minute window begins with the first bid. Share the link with two other wallets.",
-          "创建三人认购轮次。首笔认购开始 10 分钟计时。部署后可分享链接给另两位参与者。",
-        ),
+    deploy: "",
     refresh: t(
       "Read the round and verify its bytecode before joining.",
       "读取轮次，核验合约代码后再参与。",
@@ -217,19 +214,31 @@ function App() {
             </button>
           </nav>
           <div className="tools">
+            <button
+              className="compact-help"
+              aria-label={t("How it works", "查看规则")}
+              onClick={() => setHelp(true)}
+            >
+              <CircleHelp />
+            </button>
             <button className="lang" onClick={() => setEn(!en)}>
               <Globe2 />
               {en ? "中文" : "EN"}
             </button>
             <button
               className="wallet"
+              title={
+                s.live && s.wallet
+                  ? t("View account", "查看当前账号")
+                  : undefined
+              }
               disabled={!!s.busy}
               onClick={() => {
                 if (!s.live) {
                   choose("testnet");
                   return;
                 }
-                if (s.wallet) s.disconnect();
+                if (s.wallet) showAccount(true);
                 else wallets.start();
               }}
             >
@@ -238,59 +247,70 @@ function App() {
                 ? short(s.wallet.account)
                 : s.live
                   ? t("Connect wallet", "连接钱包")
-                  : t("BSC Testnet", "BSC 测试网")}
+                  : s.wallet
+                    ? t("Back to testnet", "返回测试网")
+                    : t("BSC Testnet", "BSC 测试网")}
             </button>
           </div>
         </div>
       </header>
       <main className="frame">
         <div className="subbar">
-          <div className="modes">
+          <div
+            className="modes"
+            role="group"
+            aria-label={t("Launchpad views", "发行台页面")}
+          >
             <button
               disabled={!!s.busy}
               className={!s.live && !lab ? "selected" : ""}
+              aria-pressed={page === "simulation"}
               onClick={() => choose("simulation")}
             >
               <OrbitIcon />
-              {t("Simulation", "本地演示")}
+              <span>{t("Simulation", "本地演示")}</span>
+              <span className="compact-mode">{t("Demo", "演示")}</span>
             </button>
             <button
               className={compare ? "selected" : ""}
               disabled={!!s.busy}
+              aria-pressed={page === "compare"}
               onClick={() => choose("compare")}
             >
               <Columns2 />
-              {t("Why privacy?", "隐私对照")}
+              <span>{t("Why privacy?", "隐私对照")}</span>
+              <span className="compact-mode">{t("Compare", "对照")}</span>
             </button>
             <button
               className={trace ? "selected" : ""}
               disabled={!!s.busy}
+              aria-pressed={page === "trace"}
               onClick={() => choose("trace")}
             >
               <Activity />
-              {t("Access & gas", "权限与 Gas")}
+              <span>{t("Access & gas", "权限与 Gas")}</span>
+              <span className="compact-mode">{t("Gas", "权限")}</span>
             </button>
             <button
               className={verify ? "selected" : ""}
               disabled={!!s.busy}
+              aria-pressed={page === "verify"}
               onClick={() => choose("verify")}
             >
               <Fingerprint />
-              {t("Verify FHE", "加密实测")}
+              <span>{t("Verify FHE", "加密实测")}</span>
+              <span className="compact-mode">{t("Verify", "验证")}</span>
             </button>
             <button
               disabled={!!s.busy}
               className={s.live ? "selected" : ""}
+              aria-pressed={page === "testnet"}
               onClick={() => choose("testnet")}
             >
               <Boxes />
               {t("Testnet", "测试网")}
             </button>
           </div>
-          <button className="subtle" onClick={() => setHelp(true)}>
-            <CircleHelp />
-            {t("How it works", "查看规则")}
-          </button>
           <span className="notice">
             {compare || trace
               ? t(
@@ -323,458 +343,450 @@ function App() {
             window.scrollTo(0, 0);
           }}
         />
-        {!lab && (
-          <>
-            <section className="hero">
-              <Orbit />
-              <div className="description">
-                <div className="kicker">
-                  <span className="dot" />
-                  {s.settled
-                    ? t("SETTLED", "已结算")
-                    : s.closed
-                      ? t("READY TO SETTLE", "待结算")
-                      : s.live && !c
-                        ? t("BSC TESTNET", "BSC 测试网")
-                        : t("OPEN FOR BIDS", "认购开放中")}
-                  <span className="rule" />{" "}
-                  <span>
-                    {s.live && s.guided
-                      ? t("GUIDED DEMO", "单钱包演示")
-                      : newSample
-                        ? t("CUSTOM SAMPLE", "自选样例")
-                        : "ROUND 01"}
-                  </span>
-                </div>
-                <h1>
-                  Nova Protocol <b>NOVA</b>
-                </h1>
-                <p>
-                  {t(
-                    "Private bids. Equal access. One fair allocation.",
-                    "认购金额保密，按统一规则公平分配。",
-                  )}
-                </p>
-                <div className="stats">
-                  <div>
-                    <small>{t("Token supply", "发行总量")}</small>
-                    <strong>
-                      3,000 <em>NOVA</em>
-                    </strong>
-                  </div>
-                  <div>
-                    <small>{t("Unit price", "认购单价")}</small>
-                    <strong>
-                      1 <em>{t("credit", "积分")}</em>
-                    </strong>
-                  </div>
-                  <div>
-                    <small>{t("Seats filled", "认购席位")}</small>
-                    <strong>
-                      {s.live && !c ? "–" : s.players.length} <em>/ 3</em>
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            </section>
-            {s.live && s.addr && (
-              <div className="chainline">
-                <span>BSC · 97</span>
-                <a
-                  target="_blank"
-                  rel="noreferrer"
-                  href={explorer + "address/" + encodeURIComponent(s.addr)}
-                >
-                  {short(s.addr)}
-                  <ArrowUpRight />
-                </a>
-                <button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(
-                        location.origin +
-                          location.pathname +
-                          "?sale=" +
-                          encodeURIComponent(s.addr),
-                      );
-                      setCopied(t("Link copied", "链接已复制"));
-                    } catch {
-                      setCopied(t("Copy browser URL", "请复制地址栏链接"));
-                    }
-                    setTimeout(() => setCopied(""), 2400);
-                  }}
-                >
-                  <Copy />
-                  {copied || t("Invite", "分享链接")}
-                </button>
-                <button
-                  className="new"
-                  disabled={!!s.busy}
-                  onClick={s.clearAddress}
-                >
-                  <RotateCcw />
-                  {t("New round", "新建轮次")}
-                </button>
-              </div>
-            )}
-            <div className="grid">
-              <section className="panel bid">
-                <div className="title">
-                  <h2>
-                    {receipt
-                      ? t("My receipt", "我的回执")
-                      : t("My bid", "我的认购")}
-                  </h2>
-                  <span className="pill">
-                    <LockKeyhole />
-                    {s.live ? "Zama FHE" : t("Simulation", "模拟环境")}
-                  </span>
-                </div>
-                {preview ? (
-                  <div className="form">
-                    <div className="between">
-                      <label htmlFor="amount">
-                        {t("Bid amount", "认购金额")}
-                      </label>
-                      <span>
-                        {t("Available", "可用")} <b>3,000</b>
-                      </span>
-                    </div>
-                    <div className={"amount" + (s.valid ? "" : " invalid")}>
-                      <input
-                        id="amount"
-                        value={s.input}
-                        inputMode="numeric"
-                        placeholder="0"
-                        autoComplete="off"
-                        maxLength={8}
-                        disabled={!!s.busy}
-                        onChange={(e) => s.setInput(e.target.value)}
-                        aria-invalid={!s.valid}
-                      />
-                      <span>
-                        <span className="coin">C</span>
-                        {t("Credits", "测试积分")}
-                      </span>
-                    </div>
-                    <div className="quick">
-                      {[25, 50, 75, 100].map((n) => (
-                        <button
-                          key={n}
-                          disabled={!!s.busy}
-                          onClick={() => s.setInput(String(n * 30))}
-                          className={s.amount === n * 30 ? "picked" : ""}
-                        >
-                          {n === 100 ? "MAX" : n + "%"}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="between estimate">
-                      {s.valid ? (
-                        <>
-                          <span>{t("Requested", "申请份额")}</span>
-                          <b>{fmt(s.amount)} NOVA</b>
-                        </>
-                      ) : (
-                        <span role="alert">
-                          {t(
-                            "Enter a whole number from 1 to 3,000.",
-                            "请输入 1 至 3,000 的整数。",
-                          )}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ) : receipt ? (
-                  <div className="results">
-                    <small>
-                      <CircleCheck />
-                      {t("Your allocation", "本次分配")}
-                    </small>
-                    <strong>
-                      {fmt(receipt.allocation)} <em>NOVA</em>
-                    </strong>
-                    {[
-                      [t("Bid", "认购积分"), receipt.bid],
-                      [t("Refund", "退回积分"), receipt.refund],
-                      [
-                        t("Available after claim", "领取后可用积分"),
-                        receipt.credits,
-                      ],
-                    ].map(([a, b]) => (
-                      <div className="between" key={a}>
-                        {a}
-                        <b>{fmt(Number(b))}</b>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="prompt">
-                    <div>
-                      {action === "connect" ? (
-                        <Wallet />
-                      ) : action === "deploy" ? (
-                        <Boxes />
-                      ) : s.claimed ? (
-                        <Fingerprint />
-                      ) : (
-                        <ScanLine />
-                      )}
-                    </div>
-                    <h3>
-                      {action === "waiting"
-                        ? t("Bid submitted", "认购已提交")
-                        : labels[action]}
-                    </h3>
-                    {action === "deploy" && (
-                      <div
-                        className="round-kind"
-                        role="group"
-                        aria-label={t("Round type", "轮次类型")}
-                      >
-                        <button
-                          disabled={!!s.busy}
-                          aria-pressed={!s.guided}
-                          onClick={() => s.setGuided(false)}
-                        >
-                          {t("3 wallets", "三钱包")}
-                        </button>
-                        <button
-                          disabled={!!s.busy}
-                          aria-pressed={s.guided}
-                          onClick={() => s.setGuided(true)}
-                        >
-                          {t("1 + examples", "单钱包演示")}
-                        </button>
-                      </div>
-                    )}
-                    {action === "connect" && wallets.label && (
-                      <span className="wallet-name">{wallets.label}</span>
-                    )}
-                    <p>{info[action]}</p>
-                    {action === "deploy" && s.quote && (
-                      <section className="deploy-quote" aria-live="polite">
-                        <strong>
-                          <ShieldCheck />
-                          {t("Simulated code matches", "模拟合约代码一致")}
-                        </strong>
-                        <span>
-                          {t("Balance", "余额")}
-                          <b>{s.quote.balance} tBNB</b>
-                        </span>
-                        <span>
-                          {t("Est. deployment fee", "预计部署费用")}
-                          <b>{s.quote.fee} tBNB</b>
-                        </span>
-                        {s.quote.funded ? (
-                          <button
-                            disabled={!!s.busy}
-                            onClick={() => s.run("check")}
-                          >
-                            <RefreshCw />
-                            {t("Refresh estimate", "刷新估算")}
-                          </button>
-                        ) : (
-                          <em>
-                            {t(
-                              "Insufficient test BNB for deployment. Add tBNB and check again.",
-                              "部署所需测试币不足。领取 tBNB 后重新检查。",
-                            )}
-                          </em>
-                        )}
-                      </section>
-                    )}
-                    {action === "waiting" && (
-                      <b>
-                        {Math.floor(left / 60)}:
-                        {String(left % 60).padStart(2, "0")}
-                      </b>
-                    )}
-                  </div>
-                )}
-                <button
-                  className="primary"
-                  disabled={
-                    !!s.busy || (preview && !s.valid) || action === "finished"
-                  }
-                  onClick={() =>
-                    action === "connect"
-                      ? wallets.start()
-                      : s.live && s.receipt
-                        ? s.hide()
-                        : needsCheck
-                          ? s.run("check")
-                          : s.run()
-                  }
-                >
-                  {s.busy ? (
-                    <RefreshCw className="spin" />
-                  ) : receipt ? (
-                    s.live ? (
-                      <EyeOff />
-                    ) : (
-                      <RotateCcw />
-                    )
-                  ) : action === "reveal" ? (
-                    <Eye />
-                  ) : action === "join" ? (
-                    <LockKeyhole />
-                  ) : (
-                    <ArrowRight />
-                  )}
-                  {s.busy ||
-                    (needsCheck
-                      ? t("Check setup · No signature", "部署预检 · 无需签名")
-                      : labels[action])}
-                </button>
-                {s.error && (
-                  <p className="error" role="alert">
-                    {s.error}
-                  </p>
-                )}
-                {s.tx && (
-                  <a
-                    className="hash"
-                    href={explorer + "tx/" + s.tx}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t("Review transaction", "核对交易")} {short(s.tx)}{" "}
-                    <ArrowUpRight />
-                  </a>
-                )}
-                {s.live && (
-                  <TransactionList t={t} items={s.confirmed} address={s.addr} />
-                )}
-                {receipt && !s.live && (
-                  <button
-                    className="verify-next"
-                    onClick={() => {
-                      choose("verify");
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    <Fingerprint />
-                    {t(
-                      "Verify the standard encrypted sample",
-                      "验证标准加密样例",
-                    )}
-                    <ChevronRight />
-                  </button>
-                )}
-                <div className="caption">
-                  <ShieldCheck />
-                  {s.live
-                    ? t(
-                        "Only use test wallets · no assets for sale",
-                        "请使用测试钱包 · 无真实资产发行",
-                      )
-                    : t(
-                        "Local simulation · no encryption or transactions",
-                        "本地模拟 · 不执行加密或链上交易",
-                      )}
-                </div>
-              </section>
-              {s.live && !s.wallet ? (
-                <PublicRoundPanel t={t} addr={s.addr} open={s.inspect} />
-              ) : (
-                <section className="panel book">
-                  <div className="title">
-                    <h2>{t("Public order book", "公开认购簿")}</h2>
-                    <span className="counter">
-                      <UsersRound />
-                      {s.live && !c ? "–" : s.players.length}/3
+        {s.live && !s.addr ? (
+          <TestnetSetup
+            s={s}
+            t={t}
+            walletLabel={wallets.label}
+            start={wallets.start}
+          />
+        ) : (
+          !lab && (
+            <>
+              <section className={s.live ? "hero round-live" : "hero"}>
+                <Orbit />
+                <div className="description">
+                  <div className="kicker">
+                    <span className="dot" />
+                    {s.settled
+                      ? t("SETTLED", "已结算")
+                      : s.closed
+                        ? t("READY TO SETTLE", "待结算")
+                        : s.live && !c
+                          ? t("BSC TESTNET", "BSC 测试网")
+                          : t("OPEN FOR BIDS", "认购开放中")}
+                    <span className="rule" />{" "}
+                    <span>
+                      {s.live && s.guided
+                        ? t("GUIDED DEMO", "单钱包演示")
+                        : newSample
+                          ? t("CUSTOM SAMPLE", "自选样例")
+                          : s.live
+                            ? t("TEST ROUND", "测试轮次")
+                            : t("LOCAL DEMO", "本地模拟")}
                     </span>
                   </div>
-                  <div className="seats">
-                    {[0, 1, 2].map((i) => {
-                      const player = s.players[i];
-                      const example = s.live && s.guided && i < 2;
-                      const mine = s.live
-                        ? player === s.wallet?.account && !!player
-                        : i === 2;
-                      const pending = mine && !player;
-                      return (
+                  <h1>
+                    Nova Protocol <b>NOVA</b>
+                  </h1>
+                  <p>
+                    {t(
+                      "Private bids. Equal access. One fair allocation.",
+                      "认购金额保密，按统一规则公平分配。",
+                    )}
+                  </p>
+                  <div className="stats">
+                    <div>
+                      <small>{t("Token supply", "发行总量")}</small>
+                      <strong>
+                        3,000 <em>NOVA</em>
+                      </strong>
+                    </div>
+                    <div>
+                      <small>{t("Unit price", "认购单价")}</small>
+                      <strong>
+                        1 <em>{t("credit", "积分")}</em>
+                      </strong>
+                    </div>
+                    <div>
+                      <small>{t("Seats filled", "认购席位")}</small>
+                      <strong>
+                        {s.live && !c ? "–" : s.players.length} <em>/ 3</em>
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              {s.live && s.addr && (
+                <div className="chainline">
+                  <span>BSC · 97</span>
+                  {c && c.deadline > 0 && !s.closed && !s.settled && (
+                    <RoundClock
+                      deadline={c.deadline}
+                      timestamp={c.timestamp}
+                      t={t}
+                    />
+                  )}
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    href={explorer + "address/" + encodeURIComponent(s.addr)}
+                  >
+                    {short(s.addr)}
+                    <ArrowUpRight />
+                  </a>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          location.origin +
+                            location.pathname +
+                            "?sale=" +
+                            encodeURIComponent(s.addr),
+                        );
+                        setCopied(t("Link copied", "链接已复制"));
+                      } catch {
+                        setCopied(t("Copy browser URL", "请复制地址栏链接"));
+                      }
+                      setTimeout(() => setCopied(""), 2400);
+                    }}
+                  >
+                    <Copy />
+                    {copied || t("Invite", "分享链接")}
+                  </button>
+                  <button
+                    className="new"
+                    disabled={!!s.busy || !!s.tx}
+                    onClick={() => {
+                      if (
+                        !s.confirmed.length ||
+                        window.confirm(
+                          t(
+                            "Start a new round? Save your links first. This clears the transaction list on this device.",
+                            "确定新建轮次？当前交易列表会清空，需要保留请先导出记录。",
+                          ),
+                        )
+                      )
+                        s.clearAddress();
+                    }}
+                  >
+                    <RotateCcw />
+                    {t("New round", "新建轮次")}
+                  </button>
+                </div>
+              )}
+              <div className="grid">
+                <section className="panel bid">
+                  <div className="title">
+                    <h2>
+                      {receipt
+                        ? t("My receipt", "我的回执")
+                        : t("My bid", "我的认购")}
+                    </h2>
+                    <span className="pill">
+                      <LockKeyhole />
+                      {s.live ? "Zama FHE" : t("Simulation", "模拟环境")}
+                    </span>
+                  </div>
+                  {s.tx ? (
+                    <div className="prompt" role="status">
+                      <div>
+                        <Clock3 />
+                      </div>
+                      <h3>{t("Awaiting confirmation", "等待交易确认")}</h3>
+                      <p>
+                        {t(
+                          "This transaction has been sent. Checking its receipt will not send it again.",
+                          "交易已发出。重新核对只查询回执，不会重复提交。",
+                        )}
+                      </p>
+                    </div>
+                  ) : preview ? (
+                    <div className="form">
+                      <div className="between">
+                        <label htmlFor="amount">
+                          {t("Bid amount", "认购金额")}
+                        </label>
+                        <span>
+                          {t("Available", "可用")} <b>3,000</b>
+                        </span>
+                      </div>
+                      <div className={"amount" + (s.valid ? "" : " invalid")}>
+                        <input
+                          id="amount"
+                          value={s.input}
+                          inputMode="numeric"
+                          placeholder="0"
+                          autoComplete="off"
+                          maxLength={8}
+                          disabled={!!s.busy}
+                          onChange={(e) => s.setInput(e.target.value)}
+                          aria-invalid={!s.valid}
+                        />
+                        <span>
+                          <span className="coin">C</span>
+                          {t("Credits", "测试积分")}
+                        </span>
+                      </div>
+                      <div className="quick">
+                        {[25, 50, 75, 100].map((n) => (
+                          <button
+                            key={n}
+                            disabled={!!s.busy}
+                            onClick={() => s.setInput(String(n * 30))}
+                            className={s.amount === n * 30 ? "picked" : ""}
+                          >
+                            {n === 100 ? "MAX" : n + "%"}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="between estimate">
+                        {s.valid ? (
+                          <>
+                            <span>{t("Requested", "申请份额")}</span>
+                            <b>{fmt(s.amount)} NOVA</b>
+                          </>
+                        ) : (
+                          <span role="alert">
+                            {t(
+                              "Enter a whole number from 1 to 3,000.",
+                              "请输入 1 至 3,000 的整数。",
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ) : receipt ? (
+                    <div className="results">
+                      <small>
+                        <CircleCheck />
+                        {t("Your allocation", "本次分配")}
+                      </small>
+                      <strong>
+                        {fmt(receipt.allocation)} <em>NOVA</em>
+                      </strong>
+                      {[
+                        [t("Bid", "认购积分"), receipt.bid],
+                        [t("Refund", "退回积分"), receipt.refund],
+                        [
+                          t("Available after claim", "领取后可用积分"),
+                          receipt.credits,
+                        ],
+                      ].map(([a, b]) => (
+                        <div className="between" key={a}>
+                          {a}
+                          <b>{fmt(Number(b))}</b>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="prompt">
+                      <div>
+                        {action === "connect" ? (
+                          <Wallet />
+                        ) : action === "deploy" ? (
+                          <Boxes />
+                        ) : s.claimed ? (
+                          <Fingerprint />
+                        ) : (
+                          <ScanLine />
+                        )}
+                      </div>
+                      <h3>
+                        {action === "waiting"
+                          ? t("Bid submitted", "认购已提交")
+                          : labels[action]}
+                      </h3>
+                      {action === "connect" && wallets.label && (
+                        <span className="wallet-name">{wallets.label}</span>
+                      )}
+                      <p>{info[action]}</p>
+                    </div>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={
+                      !!s.busy ||
+                      (!s.tx &&
+                        ((preview && !s.valid) || action === "finished"))
+                    }
+                    onClick={(event) => {
+                      if (s.live && event.detail > 1) return;
+                      if (s.tx) return s.run("recheck");
+                      if (action === "connect") return wallets.start();
+                      if (s.live && s.receipt) return s.hide();
+                      return s.run();
+                    }}
+                  >
+                    {s.busy ? (
+                      <RefreshCw className="spin" />
+                    ) : s.tx ? (
+                      <RefreshCw />
+                    ) : receipt ? (
+                      s.live ? (
+                        <EyeOff />
+                      ) : (
+                        <RotateCcw />
+                      )
+                    ) : action === "reveal" ? (
+                      <Eye />
+                    ) : action === "join" ? (
+                      <LockKeyhole />
+                    ) : (
+                      <ArrowRight />
+                    )}
+                    {s.busy ||
+                      (s.tx
+                        ? t("Check transaction", "重新核对交易")
+                        : labels[action])}
+                  </button>
+                  {s.error && (
+                    <p className="error" role="alert">
+                      {s.error}
+                    </p>
+                  )}
+                  {s.tx && (
+                    <a
+                      className="hash"
+                      href={explorer + "tx/" + s.tx}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t("Review transaction", "核对交易")} {short(s.tx)}{" "}
+                      <ArrowUpRight />
+                    </a>
+                  )}
+                  {s.live && (
+                    <TransactionList
+                      t={t}
+                      items={s.confirmed}
+                      address={s.addr}
+                    />
+                  )}
+                  {receipt && !s.live && (
+                    <button
+                      className="verify-next"
+                      onClick={() => {
+                        choose("verify");
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      <Fingerprint />
+                      {t(
+                        "Verify the standard encrypted sample",
+                        "验证标准加密样例",
+                      )}
+                      <ChevronRight />
+                    </button>
+                  )}
+                  <div className="caption">
+                    <ShieldCheck />
+                    {s.live
+                      ? t(
+                          "Only use test wallets · no assets for sale",
+                          "请使用测试钱包 · 无真实资产发行",
+                        )
+                      : t(
+                          "Local simulation · no encryption or transactions",
+                          "本地模拟 · 不执行加密或链上交易",
+                        )}
+                  </div>
+                </section>
+                {s.live && !s.wallet ? (
+                  <PublicRoundPanel t={t} addr={s.addr} open={s.inspect} />
+                ) : (
+                  <section className="panel book">
+                    <div className="title">
+                      <h2>{t("Public order book", "公开认购簿")}</h2>
+                      <span className="counter">
+                        <UsersRound />
+                        {s.live && !c ? "–" : s.players.length}/3
+                      </span>
+                    </div>
+                    <div className="seats">
+                      {[0, 1, 2].map((i) => {
+                        const player = s.players[i];
+                        const example = s.live && s.guided && i < 2;
+                        const mine = s.live
+                          ? player === s.wallet?.account && !!player
+                          : i === 2;
+                        const pending = mine && !player;
+                        return (
+                          <div
+                            key={i}
+                            className={
+                              "seat " +
+                              (mine ? "mine " : "") +
+                              (!player ? "vacant" : "")
+                            }
+                          >
+                            <i className={"avatar a" + i}>
+                              {pending ? (
+                                <Fingerprint />
+                              ) : !player ? (
+                                <UsersRound />
+                              ) : i === 0 ? (
+                                <OrbitIcon />
+                              ) : i === 1 ? (
+                                <Rows3 />
+                              ) : (
+                                <Activity />
+                              )}
+                            </i>
+                            <span>
+                              {example
+                                ? t("Public example", "公开样例") +
+                                  " 0" +
+                                  (i + 1)
+                                : player
+                                  ? s.live
+                                    ? short(player)
+                                    : demoNames[i]
+                                  : pending
+                                    ? t("Your seat", "你的席位")
+                                    : s.live && !c
+                                      ? t("Not loaded", "待加载")
+                                      : t("Open seat", "空余席位")}
+                              {player && mine && s.live ? (
+                                <em> · {self}</em>
+                              ) : null}
+                            </span>
+                            <span className={example ? "sample-amount" : "end"}>
+                              {example ? (
+                                fmt(i === 0 ? 600 : 2400) +
+                                " " +
+                                t("credits", "积分")
+                              ) : player ? (
+                                <>
+                                  <LockKeyhole />
+                                  ••••••
+                                </>
+                              ) : pending ? (
+                                t("Awaiting bid", "等待认购")
+                              ) : (
+                                "—"
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="timeline">
+                      {steps.map((label, i) => (
                         <div
-                          key={i}
+                          key={label}
                           className={
-                            "seat " +
-                            (mine ? "mine " : "") +
-                            (!player ? "vacant" : "")
+                            i === step ? "now" : i < step ? "past" : ""
                           }
                         >
-                          <i className={"avatar a" + i}>
-                            {pending ? (
-                              <Fingerprint />
-                            ) : !player ? (
-                              <UsersRound />
-                            ) : i === 0 ? (
-                              <OrbitIcon />
-                            ) : i === 1 ? (
-                              <Rows3 />
-                            ) : (
-                              <Activity />
-                            )}
-                          </i>
-                          <span>
-                            {example
-                              ? t("Public example", "公开样例") + " 0" + (i + 1)
-                              : player
-                                ? s.live
-                                  ? short(player)
-                                  : demoNames[i]
-                                : pending
-                                  ? t("Your seat", "你的席位")
-                                  : s.live && !c
-                                    ? t("Not loaded", "待加载")
-                                    : t("Open seat", "空余席位")}
-                            {player && mine && s.live ? (
-                              <em> · {self}</em>
-                            ) : null}
-                          </span>
-                          <span className={example ? "sample-amount" : "end"}>
-                            {example ? (
-                              fmt(i === 0 ? 600 : 2400) +
-                              " " +
-                              t("credits", "积分")
-                            ) : player ? (
-                              <>
-                                <LockKeyhole />
-                                ••••••
-                              </>
-                            ) : pending ? (
-                              t("Awaiting bid", "等待认购")
-                            ) : (
-                              "—"
-                            )}
-                          </span>
+                          <i>{i < step ? <Check /> : i + 1}</i>
+                          <span>{label}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-                  <div className="timeline">
-                    {steps.map((label, i) => (
-                      <div
-                        key={label}
-                        className={i === step ? "now" : i < step ? "past" : ""}
-                      >
-                        <i>{i < step ? <Check /> : i + 1}</i>
-                        <span>{label}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button className="explain" onClick={() => setHelp(true)}>
-                    <BadgeCheck />
-                    {t(
-                      "Try the allocation calculator",
-                      "拖动三笔认购，试算分配结果",
-                    )}
-                    <ChevronRight />
-                  </button>
-                </section>
-              )}
-            </div>
-          </>
+                      ))}
+                    </div>
+                    <button className="explain" onClick={() => setHelp(true)}>
+                      <BadgeCheck />
+                      {t(
+                        "Try the allocation calculator",
+                        "拖动三笔认购，试算分配结果",
+                      )}
+                      <ChevronRight />
+                    </button>
+                  </section>
+                )}
+              </div>
+            </>
+          )
         )}
         <footer>
           <span>
@@ -801,6 +813,9 @@ function App() {
         </footer>
       </main>
       {wallets.picker}
+      {s.wallet && accountOpen && (
+        <AccountDialog s={s} t={t} close={() => showAccount(false)} />
+      )}
       <dialog
         className="lab"
         aria-labelledby="lab-title"

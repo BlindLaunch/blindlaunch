@@ -140,6 +140,8 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
           errors.push("Unexpected RPC: " + method);
           throw Error(method);
         }
+        if (method === "eth_getTransactionReceipt" && state.receiptOffline)
+          throw Error("Temporary read failure");
         if (method === "eth_getBalance" && state.lowBalance) return "0x1";
         if (method === "eth_call" && !params[0]?.to && state.wrongCode)
           return "0x01";
@@ -212,10 +214,18 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
                 rdns: "com.okex.wallet",
                 uuid: "884b58f6-bf23-4406-9000-493bc86cb239",
               },
-              provider,
+              provider:
+                injection === "aliases"
+                  ? { ...other, isOkxWallet: true }
+                  : provider,
             }),
           }),
         );
+      }
+      if (injection === "aliases") {
+        window.okxwallet = provider;
+        window.ethereum = { isOkxWallet: true, request: other.request };
+        window.addEventListener("eip6963:requestProvider", announce);
       }
       if (injection === "default") window.ethereum = provider;
       if (injection === "okx" || injection === "mixed")
@@ -228,6 +238,21 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         };
       if (injection === "eip6963" || injection === "mixed")
         window.addEventListener("eip6963:requestProvider", announce);
+      if (injection === "eip6963")
+        window.addEventListener("eip6963:requestProvider", () => {
+          window.dispatchEvent(
+            new CustomEvent("eip6963:announceProvider", {
+              detail: {
+                info: {
+                  name: "OKX Wallet",
+                  rdns: "com.okx.wallet",
+                  uuid: "884b58f6-bf23-4406-9000-493bc86cb240",
+                },
+                provider: other,
+              },
+            }),
+          );
+        });
       if (injection === "late")
         window.injectLate = () => {
           window.okxwallet = { ethereum: provider };
@@ -262,10 +287,9 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     }
   }
   async function deploy(c, guided) {
-    if (guided)
-      await c.page
-        .getByRole("button", { name: "1 + examples", exact: true })
-        .click();
+    await c.page
+      .getByRole("button", { name: guided ? /One wallet/ : /Three wallets/ })
+      .click();
     await click(c, "Check setup");
     await c.page.getByText("Simulated code matches").waitFor();
     assert.equal(c.writes, 0);
@@ -540,9 +564,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         );
         if (injection === "okx") await click(c, "Connect wallet");
         else await page.locator("header .wallet").click();
-        await page
-          .getByRole("button", { name: "1 + examples", exact: true })
-          .click();
+        await page.getByRole("button", { name: /One wallet/ }).click();
         await click(c, "Check setup");
         await page.getByText("Simulated code matches").waitFor();
         assert.equal(c.writes, 0);
@@ -597,6 +619,140 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".round-kind").waitFor();
     assert.equal(c.writes, 0);
   });
+  it("uses a single OKX connector for three proxy objects and keeps checks unsigned", async () => {
+    const c = await client(0, origin + "/#testnet", true, "aliases");
+    const { page } = c;
+    await page
+      .locator(".setup-panel .wallet-name")
+      .filter({ hasText: "OKX Wallet" })
+      .waitFor();
+    assert.equal(c.requests, 0);
+    assert.equal(
+      await page
+        .getByRole("button", { name: /One wallet/ })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await click(c, "Connect wallet");
+    await page.locator(".copy-account").waitFor();
+    assert.equal(await page.locator(".wallet-option").count(), 0);
+    await click(c, "Check setup");
+    await page.getByText("Simulated code matches").waitFor();
+    assert.equal(await page.evaluate(() => window.unselectedCalls), 0);
+    assert.equal(c.writes, 0);
+    await page.locator("header .wallet").click();
+    await page.locator(".account-dialog code").waitFor();
+    assert.equal(
+      await page.locator(".account-dialog code").textContent(),
+      users[0].address,
+    );
+    await page.keyboard.press("Escape");
+    await page.locator(".account-dialog").waitFor({ state: "hidden" });
+    await page.getByText("Refresh estimate").waitFor();
+    await page.locator("header .wallet").click();
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    assert.equal(await page.locator(".deploy-quote").count(), 0);
+  });
+  it("preserves public records across tabs and hides private results when returning", async () => {
+    const c = await client(0);
+    const url = await deploy(c, true);
+    await c.page.locator(".round-clock").waitFor();
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await receipt(c, "1,200", "600");
+    await c.page
+      .getByRole("button", { name: "Why privacy?", exact: true })
+      .click();
+    await c.page.getByRole("button", { name: "Testnet", exact: true }).click();
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Decrypt my receipt" })
+      .waitFor();
+    assert.equal(c.page.url(), url);
+    assert.equal(await c.page.locator(".results").count(), 0);
+    assert.equal(await c.page.locator(".tx-list .tx-row").count(), 4);
+    assert.equal(c.decryptions, 1);
+    assert.equal(c.writes, 4);
+  });
+  it("recovers a deployment receipt without submitting a second transaction", async () => {
+    const c = await client(0);
+    await click(c, "Check setup");
+    await c.page.getByText("Simulated code matches").waitFor();
+    c.receiptOffline = true;
+    await click(c, "Deploy guided round");
+    await c.page.getByText(/Confirmation unavailable/).waitFor();
+    assert.equal(c.writes, 1);
+    assert.ok(await c.page.locator(".round-kind button").first().isDisabled());
+    c.receiptOffline = false;
+    await click(c, "Check transaction");
+    await c.page.locator("#amount").waitFor();
+    assert.equal(await c.page.locator(".tx-list .tx-row").count(), 1);
+    assert.equal(c.writes, 1);
+  });
+  it("preserves an unconfirmed bid while checking its receipt across views", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await c.page.locator("#amount").fill("1659");
+    c.receiptOffline = true;
+    await click(c, "Encrypt & submit");
+    await c.page.getByText(/Confirmation unavailable/).waitFor();
+    assert.equal(await c.page.locator("#amount").count(), 0);
+    assert.equal(c.writes, 2);
+    await c.page
+      .getByRole("button", { name: "Why privacy?", exact: true })
+      .click();
+    await c.page.getByRole("button", { name: "Testnet", exact: true }).click();
+    await c.page.getByText("Awaiting confirmation", { exact: true }).waitFor();
+    c.receiptOffline = false;
+    await click(c, "Check transaction");
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Settle round" })
+      .waitFor();
+    assert.equal(await c.page.locator(".tx-list .tx-row").count(), 2);
+    assert.equal(c.writes, 2);
+  });
+  it("opens an existing invitation after connecting without deploying or signing", async () => {
+    const a = await client(0);
+    const link = await deploy(a, true);
+    const c = await client(1);
+    await c.page.locator(".watch input").fill(link);
+    await c.page.locator(".watch form button").click();
+    await c.page.locator("#amount").waitFor();
+    assert.equal(c.page.url(), link);
+    assert.equal(c.writes, 0);
+    assert.equal(c.decryptions, 0);
+  });
+  it("keeps sample changes offline, accepts same-site invitations and rejects unrelated links", async () => {
+    const c = await client(0, origin + "/#testnet", true);
+    const page = c.page;
+    await page.locator(".split-choices button").first().click();
+    assert.match(await page.locator(".split-values").innerText(), /900 NOVA/);
+    await page.locator(".split-choices button").last().click();
+    assert.match(
+      await page.locator(".split-values").innerText(),
+      /1,800 credits/,
+    );
+    assert.equal(c.requests, 0);
+    await page
+      .locator(".watch input")
+      .fill("https://other.invalid/?sale=" + users[2].address);
+    await page.locator(".watch form button").click();
+    await page.locator(".watch [role=alert]").waitFor();
+    assert.ok(page.url().endsWith("#testnet"));
+    const a = await client(1);
+    const link = await deploy(a, true);
+    await page.locator(".watch input").fill(link);
+    await page.locator(".watch form button").click();
+    await page.locator(".watch-result").waitFor();
+    assert.equal(page.url(), link);
+    assert.equal(c.requests, 0);
+  });
   it("opens a testnet link without a wallet request and discards outdated estimates", async () => {
     const c = await client(0, origin + "/#testnet", true);
     const { page } = c;
@@ -615,9 +771,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const panel = page.locator(".deploy-quote");
     await panel.waitFor();
     assert.match(await panel.innerText(), /Est. deployment fee/);
-    await page
-      .getByRole("button", { name: "1 + examples", exact: true })
-      .click();
+    await page.getByRole("button", { name: /Three wallets/ }).click();
     assert.equal(await panel.count(), 0);
     c.lowBalance = true;
     await click(c, "Check setup");
@@ -639,6 +793,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
   });
   it("checks funding and runtime again just before a deployment request", async () => {
     const c = await client(0);
+    await c.page.getByRole("button", { name: /Three wallets/ }).click();
     await click(c, "Check setup");
     await c.page.getByText("Refresh estimate").waitFor();
     c.wrongCode = true;
@@ -658,6 +813,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await c.page.evaluate(() => {
       window.cancelOnce = true;
     });
+    await c.page.getByRole("button", { name: /Three wallets/ }).click();
     await click(c, "Check setup");
     await click(c, "Deploy test round");
     await c.page.getByText("Wallet request cancelled.").waitFor();
