@@ -4,11 +4,9 @@ import {
   ArrowRight,
   Columns2,
   ArrowUpRight,
-  Check,
   ChevronRight,
   CircleHelp,
   Clock3,
-  Copy,
   Eye,
   EyeOff,
   Globe2,
@@ -39,8 +37,17 @@ import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
 import { useWalletPicker } from "./WalletPicker";
-import TestnetSetup, { AccountDialog, RoundClock } from "./TestnetSetup";
+import TestnetSetup, { AccountDialog } from "./TestnetSetup";
 import "./setup.css";
+import {
+  Recovery,
+  RoundControls,
+  Progress,
+  RoundHint,
+  BlockStatus,
+  FillBreakdown,
+} from "./RoundView";
+import "./round.css";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 
@@ -95,7 +102,6 @@ function App() {
   }, [s.wallet]);
   const [help, setHelp] = useState(false);
   const dlg = useRef<HTMLDialogElement>(null);
-  const [copied, setCopied] = useState("");
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "zh-CN";
     try {
@@ -160,21 +166,27 @@ function App() {
       "读取轮次，核验合约代码后再参与。",
     ),
     waiting: t(
-      "Your sealed bid is in. Settlement opens when all seats are taken or the window ends.",
-      "认购已提交。满三人或倒计时结束后即可结算。",
+      "Invite the remaining bidders. Settlement opens when all seats fill or the timer ends.",
+      "可将邀请链接发给其他参与者。满三席或倒计时结束后即可结算。",
     ),
-    settle: t(
-      "Anyone can settle. The contract calculates a fair cap without publishing any bid.",
-      "任何人都可以结算。合约计算公平分配上限，不公布个人认购额。",
-    ),
+    settle:
+      s.live && !s.joined
+        ? t(
+            "You did not bid. You can settle for the participants, but you will receive no allocation.",
+            "你未参与认购。你可以为其他参与者结算，本账号不会获得份额。",
+          )
+        : t(
+            "The contract calculates allocations and refunds on encrypted bids. You can claim after settlement.",
+            "合约对加密认购额计算份额和退款，结算后即可领取。",
+          ),
     claim: t(
-      "Credit your NOVA and return unspent credits. Your receipt stays sealed.",
-      "将 NOVA 记入你的账户并返还剩余积分。回执仍处于密封状态。",
+      "Collect your NOVA and unused test credits. You can open your private receipt after the claim.",
+      "领取 NOVA 和退回的测试积分。领取成功后，可以单独解密回执。",
     ),
     reveal: s.live
       ? t(
-          "Authorize a private read with your wallet. This signature does not transfer funds.",
-          "请在钱包签名授权读取回执，该签名不会转移资产。",
+          "Your claim is complete. Review the permit for this round in your wallet to see the allocation and refund.",
+          "领取已完成。请核对钱包中的本轮读取授权，签名后查看分配和退款。",
         )
       : t(
           "Open the sample receipt to check your allocation and refund.",
@@ -190,6 +202,18 @@ function App() {
   const demoNames = ["0xA7D2…E91B", "0x03F4…67CA", self];
   const explorer = "https://testnet.bscscan.com/";
   const action = s.action;
+  const promptTitle: Partial<Record<typeof action, string>> = {
+    waiting: t("Bid submitted", "认购已提交"),
+    settle:
+      s.players.length === 3
+        ? t("All three seats are filled", "三席已满")
+        : t("Bidding has ended", "认购时间已结束"),
+    claim: t("Your allocation is ready", "结算完成，可以领取"),
+    reveal: s.live
+      ? t("Your receipt is sealed", "回执已加密")
+      : t("Your sample is ready", "模拟回执已生成"),
+    finished: t("This round has settled", "本轮已结算"),
+  };
   return (
     <>
       <header>
@@ -343,7 +367,9 @@ function App() {
             window.scrollTo(0, 0);
           }}
         />
-        {s.live && !s.addr ? (
+        {s.live && s.saved ? (
+          <Recovery s={s} t={t} start={wallets.start} />
+        ) : s.live && !s.addr ? (
           <TestnetSetup
             s={s}
             t={t}
@@ -358,13 +384,15 @@ function App() {
                 <div className="description">
                   <div className="kicker">
                     <span className="dot" />
-                    {s.settled
-                      ? t("SETTLED", "已结算")
-                      : s.closed
-                        ? t("READY TO SETTLE", "待结算")
-                        : s.live && !c
-                          ? t("BSC TESTNET", "BSC 测试网")
-                          : t("OPEN FOR BIDS", "认购开放中")}
+                    {s.live && s.stale
+                      ? t("UPDATE NEEDED", "待刷新")
+                      : s.settled
+                        ? t("SETTLED", "已结算")
+                        : s.closed
+                          ? t("READY TO SETTLE", "待结算")
+                          : s.live && !c
+                            ? t("BSC TESTNET", "BSC 测试网")
+                            : t("OPEN FOR BIDS", "认购开放中")}
                     <span className="rule" />{" "}
                     <span>
                       {s.live && s.guided
@@ -379,12 +407,14 @@ function App() {
                   <h1>
                     Nova Protocol <b>NOVA</b>
                   </h1>
-                  <p>
-                    {t(
-                      "Private bids. Equal access. One fair allocation.",
-                      "认购金额保密，按统一规则公平分配。",
-                    )}
-                  </p>
+                  {!s.live && (
+                    <p>
+                      {t(
+                        "Private bids. Equal access. One fair allocation.",
+                        "认购金额保密，按统一规则公平分配。",
+                      )}
+                    </p>
+                  )}
                   <div className="stats">
                     <div>
                       <small>{t("Token supply", "发行总量")}</small>
@@ -407,77 +437,33 @@ function App() {
                   </div>
                 </div>
               </section>
-              {s.live && s.addr && (
-                <div className="chainline">
-                  <span>BSC · 97</span>
-                  {c && c.deadline > 0 && !s.closed && !s.settled && (
-                    <RoundClock
-                      deadline={c.deadline}
-                      timestamp={c.timestamp}
-                      t={t}
-                    />
-                  )}
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    href={explorer + "address/" + encodeURIComponent(s.addr)}
-                  >
-                    {short(s.addr)}
-                    <ArrowUpRight />
-                  </a>
-                  <button
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(
-                          location.origin +
-                            location.pathname +
-                            "?sale=" +
-                            encodeURIComponent(s.addr),
-                        );
-                        setCopied(t("Link copied", "链接已复制"));
-                      } catch {
-                        setCopied(t("Copy browser URL", "请复制地址栏链接"));
-                      }
-                      setTimeout(() => setCopied(""), 2400);
-                    }}
-                  >
-                    <Copy />
-                    {copied || t("Invite", "分享链接")}
-                  </button>
-                  <button
-                    className="new"
-                    disabled={!!s.busy || !!s.tx}
-                    onClick={() => {
-                      if (
-                        !s.confirmed.length ||
-                        window.confirm(
-                          t(
-                            "Start a new round? Save your links first. This clears the transaction list on this device.",
-                            "确定新建轮次？当前交易列表会清空，需要保留请先导出记录。",
-                          ),
-                        )
-                      )
-                        s.clearAddress();
-                    }}
-                  >
-                    <RotateCcw />
-                    {t("New round", "新建轮次")}
-                  </button>
-                </div>
-              )}
-              <div className="grid">
+              {s.live && s.addr && <RoundControls key={s.addr} s={s} t={t} />}
+              <div className={s.live ? "grid live-workspace" : "grid"}>
                 <section className="panel bid">
                   <div className="title">
                     <h2>
                       {receipt
                         ? t("My receipt", "我的回执")
-                        : t("My bid", "我的认购")}
+                        : s.live && !s.wallet
+                          ? t("Join this round", "参与轮次")
+                          : s.live && s.action === "finished"
+                            ? t("Round summary", "轮次概览")
+                            : s.live && s.claimed
+                              ? t("Private receipt", "私密回执")
+                              : s.live && s.settled
+                                ? t("My allocation", "我的分配")
+                                : s.live && s.closed
+                                  ? t("Settlement", "本轮结算")
+                                  : t("My bid", "我的认购")}
                     </h2>
                     <span className="pill">
                       <LockKeyhole />
                       {s.live ? "Zama FHE" : t("Simulation", "模拟环境")}
                     </span>
                   </div>
+                  {s.live && c && (s.joined || !s.closed) && (
+                    <Progress labels={steps} step={step} />
+                  )}
                   {s.tx ? (
                     <div className="prompt" role="status">
                       <div>
@@ -555,19 +541,11 @@ function App() {
                       <strong>
                         {fmt(receipt.allocation)} <em>NOVA</em>
                       </strong>
-                      {[
-                        [t("Bid", "认购积分"), receipt.bid],
-                        [t("Refund", "退回积分"), receipt.refund],
-                        [
-                          t("Available after claim", "领取后可用积分"),
-                          receipt.credits,
-                        ],
-                      ].map(([a, b]) => (
-                        <div className="between" key={a}>
-                          {a}
-                          <b>{fmt(Number(b))}</b>
-                        </div>
-                      ))}
+                      <FillBreakdown t={t} s={s} />
+                      <div className="between">
+                        {t("Available after claim", "领取后可用积分")}
+                        <b>{fmt(receipt.credits)}</b>
+                      </div>
                     </div>
                   ) : (
                     <div className="prompt">
@@ -582,22 +560,20 @@ function App() {
                           <ScanLine />
                         )}
                       </div>
-                      <h3>
-                        {action === "waiting"
-                          ? t("Bid submitted", "认购已提交")
-                          : labels[action]}
-                      </h3>
+                      <h3>{promptTitle[action] ?? labels[action]}</h3>
                       {action === "connect" && wallets.label && (
                         <span className="wallet-name">{wallets.label}</span>
                       )}
                       <p>{info[action]}</p>
                     </div>
                   )}
+                  {s.live && <RoundHint t={t} s={s} />}
                   <button
                     className="primary"
                     disabled={
                       !!s.busy ||
                       (!s.tx &&
+                        !s.stale &&
                         ((preview && !s.valid) || action === "finished"))
                     }
                     onClick={(event) => {
@@ -605,12 +581,13 @@ function App() {
                       if (s.tx) return s.run("recheck");
                       if (action === "connect") return wallets.start();
                       if (s.live && s.receipt) return s.hide();
+                      if (s.stale) return s.run("refresh");
                       return s.run();
                     }}
                   >
                     {s.busy ? (
                       <RefreshCw className="spin" />
-                    ) : s.tx ? (
+                    ) : s.tx || s.stale ? (
                       <RefreshCw />
                     ) : receipt ? (
                       s.live ? (
@@ -628,7 +605,9 @@ function App() {
                     {s.busy ||
                       (s.tx
                         ? t("Check transaction", "重新核对交易")
-                        : labels[action])}
+                        : s.stale
+                          ? t("Refresh round", "刷新轮次")
+                          : labels[action])}
                   </button>
                   {s.error && (
                     <p className="error" role="alert">
@@ -645,13 +624,6 @@ function App() {
                       {t("Review transaction", "核对交易")} {short(s.tx)}{" "}
                       <ArrowUpRight />
                     </a>
-                  )}
-                  {s.live && (
-                    <TransactionList
-                      t={t}
-                      items={s.confirmed}
-                      address={s.addr}
-                    />
                   )}
                   {receipt && !s.live && (
                     <button
@@ -693,6 +665,7 @@ function App() {
                         {s.live && !c ? "–" : s.players.length}/3
                       </span>
                     </div>
+                    {s.live && c && <BlockStatus s={s} t={t} />}
                     <div className="seats">
                       {[0, 1, 2].map((i) => {
                         const player = s.players[i];
@@ -736,7 +709,9 @@ function App() {
                                     ? t("Your seat", "你的席位")
                                     : s.live && !c
                                       ? t("Not loaded", "待加载")
-                                      : t("Open seat", "空余席位")}
+                                      : s.live && s.closed
+                                        ? t("Closed seat", "已关闭")
+                                        : t("Open seat", "空余席位")}
                               {player && mine && s.live ? (
                                 <em> · {self}</em>
                               ) : null}
@@ -761,19 +736,33 @@ function App() {
                         );
                       })}
                     </div>
-                    <div className="timeline">
-                      {steps.map((label, i) => (
-                        <div
-                          key={label}
-                          className={
-                            i === step ? "now" : i < step ? "past" : ""
-                          }
-                        >
-                          <i>{i < step ? <Check /> : i + 1}</i>
-                          <span>{label}</span>
-                        </div>
-                      ))}
-                    </div>
+                    {s.live ? (
+                      <>
+                        {s.confirmed.length > 0 ? (
+                          <TransactionList
+                            t={t}
+                            items={s.confirmed}
+                            address={s.addr}
+                            stored={s.stored}
+                          />
+                        ) : (
+                          <p className="public-note">
+                            <LockKeyhole />
+                            {s.guided
+                              ? t(
+                                  "The first two amounts are public examples. The last bid stays encrypted.",
+                                  "前两笔为公开样例，最后一席的认购额保持加密。",
+                                )
+                              : t(
+                                  "Seat addresses and timing are public. Bid amounts stay encrypted.",
+                                  "席位地址和参与时间公开，认购金额保持加密。",
+                                )}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <Progress labels={steps} step={step} />
+                    )}
                     <button className="explain" onClick={() => setHelp(true)}>
                       <BadgeCheck />
                       {t(

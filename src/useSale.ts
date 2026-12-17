@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { readRound, rememberRound } from "./tabRound";
 import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
 import type { DeploymentQuote, Session, PendingTx } from "./chain";
@@ -6,6 +7,21 @@ import type { Receipt, OnChain } from "./model";
 import { allocate, examples, type Bids } from "./allocation.mts";
 
 const initialAddress = new URLSearchParams(location.search).get("sale") || "";
+// Only wrap read operations. A timed-out read must never trigger a new write.
+async function boundedRead<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error("READ_TIMEOUT")), 18000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useSale(t: (en: string, zh: string) => string) {
   const [live, setLive] = useState(
     Boolean(initialAddress) || location.hash === "#testnet",
@@ -24,6 +40,8 @@ export function useSale(t: (en: string, zh: string) => string) {
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const [pending, setPending] = useState<PendingTx>();
+  const [saved, setSaved] = useState(() => readRound(initialAddress));
+  const [stored, setStored] = useState(true);
   const [confirmed, record] = useState<RecordLink[]>([]);
   const active = useRef<AbortController | null>(null);
   const sequence = useRef(0);
@@ -72,7 +90,14 @@ export function useSale(t: (en: string, zh: string) => string) {
       );
     }
   }
+  function forget() {
+    rememberRound("", []);
+    setSaved(undefined);
+    setStored(true);
+    setError("");
+  }
   function disconnect() {
+    forget();
     if (live) reset();
     record([]);
     setPending(undefined);
@@ -98,9 +123,22 @@ export function useSale(t: (en: string, zh: string) => string) {
     function hide() {
       if (document.visibilityState === "hidden" && live) setReceipt(undefined);
     }
+    const onLeave = () => {
+      if (live) setReceipt(undefined);
+    };
     document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", onLeave);
+    };
   }, [live]);
+  useEffect(() => {
+    if (!live || !receipt) return;
+    const hide = window.setTimeout(() => setReceipt(undefined), 60000);
+    return () => clearTimeout(hide);
+  }, [live, receipt]);
+
   function message(err: unknown) {
     const errObj = (err ?? {}) as {
       message?: string;
@@ -125,10 +163,25 @@ export function useSale(t: (en: string, zh: string) => string) {
         "Allow this site to connect in your wallet, then try again.",
         "请先在钱包中允许本站连接，再重试。",
       );
+    if (["RECEIPT", "WRONG_SALE", "EVENT"].includes(reason))
+      return t(
+        "The transaction does not match this round. Check its explorer record before continuing.",
+        "交易与本轮不匹配，请在区块浏览器中核对交易后再继续。",
+      );
     if (reason === "UNKNOWN" || reason.includes("invalid address"))
       return t(
         "Contract does not match this build. Check the sale link.",
         "合约与当前版本不匹配，请确认链接。",
+      );
+    if (reason === "OTHER_WALLET")
+      return t(
+        "These transactions belong to another account. Select the original account and reconnect.",
+        "这些交易来自其他账号。请在钱包切回原账号，再重新连接。",
+      );
+    if (reason === "READ_TIMEOUT")
+      return t(
+        "Testnet read timed out. Check the network and try again.",
+        "读取测试网超时，请检查网络后重试。",
       );
     if (reason === "PREFLIGHT_TIMEOUT")
       return t(
@@ -186,7 +239,13 @@ export function useSale(t: (en: string, zh: string) => string) {
     if (!s || !a) return;
     const id = ++rev.current;
     const { snapshot } = await import("./chain");
-    const result = await snapshot(s, a);
+    let result: OnChain;
+    try {
+      result = await boundedRead(snapshot(s, a));
+    } catch (e) {
+      if (id === rev.current) throw e;
+      return;
+    }
     if (id === rev.current) {
       setChain(result);
       setRefreshError("");
@@ -195,10 +254,18 @@ export function useSale(t: (en: string, zh: string) => string) {
   useEffect(() => {
     if (!live || !wallet || !addr || busy || claimed) return;
     let dead = false;
-    const reload = () =>
-      refresh().catch((e) => {
+    let loading = false;
+    const reload = async () => {
+      if (loading || dead || document.hidden) return;
+      loading = true;
+      try {
+        await refresh();
+      } catch (e) {
         if (!dead) setRefreshError(message(e));
-      });
+      } finally {
+        loading = false;
+      }
+    };
     reload();
     const timer = setInterval(reload, 12000);
     const onVisible = () => {
@@ -248,6 +315,13 @@ export function useSale(t: (en: string, zh: string) => string) {
   ) {
     if (busy || active.current || (op === "join" && !valid)) return;
     if (live && pending && op !== "recheck") return;
+    if (live && saved && op !== "connect") return;
+    if (
+      live &&
+      refreshError &&
+      ["join", "settle", "claim", "reveal"].includes(op)
+    )
+      return;
     const id = ++sequence.current;
     rev.current++;
     const current = () => sequence.current === id;
@@ -262,6 +336,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     const controller = new AbortController();
     active.current = controller;
     let submitted = live ? pending : undefined;
+    let reading = op === "refresh" || op === "waiting";
     const confirmedTx = (link: RecordLink) => {
       if (current()) {
         record((rows) =>
@@ -274,6 +349,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     const report = (tx: PendingTx) => {
       if (current()) {
         submitted = tx;
+        setStored(rememberRound(tx.address, [...confirmed, tx]));
         setPending(tx);
         setBusy(t("Confirming…", "等待区块确认…"));
       }
@@ -291,16 +367,34 @@ export function useSale(t: (en: string, zh: string) => string) {
       if (op === "connect") {
         if (!selected) return;
         const w = await api.connect(selected);
+        if (!current()) return;
+        if (saved) {
+          setBusy(t("Checking previous transactions…", "正在核对上次交易…"));
+          const recovered = await boundedRead(
+            api.restoreRound(w, saved, controller.signal),
+          );
+          if (!current()) return;
+          setSaved(undefined);
+          record(recovered.links);
+          setAddr(recovered.address);
+          setChain(recovered.state);
+          setStored(rememberRound(recovered.address, recovered.links));
+          if (recovered.reverted) setError(message(Error("REVERTED")));
+          history.replaceState(
+            null,
+            "",
+            location.pathname +
+              (recovered.address ? "?sale=" + recovered.address : "#testnet"),
+          );
+        }
         if (current()) {
           setWalletName(name);
           setWallet(w);
         }
       } else if (wallet) {
         if (op === "recheck" && pending) {
-          const link = await api.confirmPending(
-            wallet,
-            pending,
-            controller.signal,
+          const link = await boundedRead(
+            api.confirmPending(wallet, pending, controller.signal),
           );
           if (!current()) return;
           confirmedTx(link);
@@ -359,12 +453,17 @@ export function useSale(t: (en: string, zh: string) => string) {
           if (current()) {
             setInput("");
             setChain(undefined);
+            reading = true;
             await refresh();
           }
         }
       }
     } catch (e) {
       if (current()) {
+        if (reading) {
+          setRefreshError(message(e));
+          return;
+        }
         if (checking) setQuote(undefined);
         const failed = e as {
           receipt?: { status?: number };
@@ -379,6 +478,7 @@ export function useSale(t: (en: string, zh: string) => string) {
             (e as Error)?.message === "REVERTED")
         ) {
           setPending(undefined);
+          setStored(rememberRound(addr, confirmed));
           setError(replaced ? message(e) : message(Error("REVERTED")));
         } else if (
           submitted &&
@@ -403,13 +503,19 @@ export function useSale(t: (en: string, zh: string) => string) {
   function clearAddress() {
     if (pending || busy) return;
     reset();
+    forget();
     record([]);
     setAddr("");
     history.replaceState(null, "", location.pathname + "#testnet");
   }
   return {
+    saved,
+    stored,
+    forget,
     inspect(address: string) {
-      if (!live || addr || busy || pending || active.current) return;
+      if (!live || (addr && wallet) || busy || pending || active.current)
+        return;
+      setSaved(readRound(address));
       reset();
       record([]);
       setAddr(address);
@@ -458,6 +564,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     stage,
     action,
     run,
+    stale: !!refreshError,
     error: error || refreshError,
     busy,
     receipt,

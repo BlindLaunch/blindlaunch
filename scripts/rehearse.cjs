@@ -142,6 +142,8 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         }
         if (method === "eth_getTransactionReceipt" && state.receiptOffline)
           throw Error("Temporary read failure");
+        if (method === "eth_getBlockByNumber" && state.blockOffline)
+          throw Error("Snapshot offline");
         if (method === "eth_getBalance" && state.lowBalance) return "0x1";
         if (method === "eth_call" && !params[0]?.to && state.wrongCode)
           return "0x01";
@@ -395,6 +397,40 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.match(page.url(), /#compare$/);
   });
 
+  it("shows an offline receipt for a custom bid without touching the wallet or tab journal", async () => {
+    const c = await client(0, origin + "/#simulation", true);
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.locator("#amount").fill("1973");
+    for (const step of [
+      "Simulate sealed bid",
+      "Settle round",
+      "Claim allocation",
+      "Reveal my receipt",
+    ])
+      await click(c, step);
+    assert.match(
+      await page.locator(".reconciled").innerText(),
+      /1,200 \+ 773 = 1,973/,
+    );
+    assert.equal(await page.locator(".tx-row,.round-hint").count(), 0);
+    assert.equal(
+      await page.evaluate(() =>
+        sessionStorage.getItem("blindlaunch.97.links.v1"),
+      ),
+      null,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await click(c, "Run again");
+    assert.equal(await page.locator(".results").count(), 0);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
   it("guided round reconciles four confirmed references and a private receipt", async () => {
     const c = await client(0);
     await deploy(c, true);
@@ -495,6 +531,9 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await network.provider.send("evm_mine");
     await c.page.evaluate(() => window.resumeStep());
     await c.page.getByText("Round state changed.", { exact: false }).waitFor();
+    await c.page.getByText(/You did not bid/).waitFor();
+    assert.equal(await c.page.locator(".timeline").count(), 0);
+    await c.page.getByText("Closed seat", { exact: true }).waitFor();
     assert.equal(c.writes, 1);
   });
   async function pause(c, stage, action) {
@@ -516,6 +555,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       .waitFor();
     await c.page.waitForTimeout(250);
     assert.equal(await c.page.locator(".tx-list,.results").count(), 0);
+    assert.equal(
+      await c.page.evaluate(() =>
+        sessionStorage.getItem("blindlaunch.97.links.v1"),
+      ),
+      null,
+    );
   }
   it("discards pending encryption after changing accounts", async () => {
     const c = await client(0);
@@ -721,7 +766,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const a = await client(0);
     const link = await deploy(a, true);
     const c = await client(1);
-    await c.page.locator(".watch input").fill(link);
+    await c.page.locator(".watch form input").fill(link);
     await c.page.locator(".watch form button").click();
     await c.page.locator("#amount").waitFor();
     assert.equal(c.page.url(), link);
@@ -740,18 +785,187 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(c.requests, 0);
     await page
-      .locator(".watch input")
+      .locator(".watch form input")
       .fill("https://other.invalid/?sale=" + users[2].address);
     await page.locator(".watch form button").click();
     await page.locator(".watch [role=alert]").waitFor();
     assert.ok(page.url().endsWith("#testnet"));
     const a = await client(1);
     const link = await deploy(a, true);
-    await page.locator(".watch input").fill(link);
+    await page.locator(".watch form input").fill(link);
     await page.locator(".watch form button").click();
     await page.locator(".watch-result").waitFor();
     assert.equal(page.url(), link);
     assert.equal(c.requests, 0);
+  });
+  it("rechecks an interrupted deployment on reload without reconnecting silently or resending", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await click(c, "Check setup");
+    await page.getByText("Simulated code matches").waitFor();
+    c.receiptOffline = true;
+    await click(c, "Deploy guided round");
+    await page.getByText(/Confirmation unavailable/).waitFor();
+    const key = "blindlaunch.97.links.v1";
+    const stash = await page.evaluate(
+      (k) => JSON.parse(sessionStorage.getItem(k)),
+      key,
+    );
+    assert.deepEqual(Object.keys(stash).sort(), ["address", "links"]);
+    assert.deepEqual(Object.keys(stash.links[0]).sort(), ["action", "hash"]);
+    const before = c.requests;
+    await page.reload();
+    await page.locator(".resume-state").waitFor();
+    assert.equal(c.requests, before);
+    assert.equal(await page.locator(".round-kind,.tx-list").count(), 0);
+    c.receiptOffline = false;
+    c.index = 1;
+    await click(c, "Connect & check");
+    await page.getByText(/another account/).waitFor();
+    assert.equal(await page.locator(".tx-row").count(), 0);
+    assert.equal(c.writes, 1);
+    c.index = 0;
+    await click(c, "Connect & check");
+    await page.locator("#amount").waitFor();
+    assert.ok(page.url().endsWith("?sale=" + stash.address));
+    assert.equal(await page.locator(".tx-row").count(), 1);
+    assert.equal(c.writes, 1);
+    await page.locator("header .wallet").click();
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page.locator(".watch-result").waitFor();
+    assert.equal(
+      await page.evaluate((k) => sessionStorage.getItem(k), key),
+      null,
+    );
+  });
+  it("restores only public links, keeps receipts sealed and hides the guided invite before bidding", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, true);
+    assert.equal(await page.locator(".copy-round").count(), 0);
+    await bid(c, 1657);
+    await page.locator(".copy-round").waitFor();
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await receipt(c, "1,200", "457");
+    const log = await journal(c);
+    const stash = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("blindlaunch.97.links.v1")),
+    );
+    assert.deepEqual(stash, {
+      address: JSON.parse(log).address,
+      links: JSON.parse(log).transactions.map(({ hash, action }) => ({
+        hash,
+        action,
+      })),
+    });
+    await page.reload();
+    await page.locator(".resume-state").waitFor();
+    await click(c, "Connect & check");
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Decrypt my receipt" })
+      .waitFor();
+    assert.equal(await page.locator(".results").count(), 0);
+    assert.equal(await journal(c), log);
+    assert.equal(c.decryptions, 1);
+    assert.equal(c.writes, 4);
+    await page.clock.install();
+    await receipt(c, "1,200", "457");
+    await page.clock.fastForward(61000);
+    await page.locator(".results").waitFor({ state: "hidden" });
+    assert.equal(c.decryptions, 2);
+  });
+  it("rejects a changed transaction reference and handles unavailable tab storage", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, false);
+    await page.locator(".copy-round").waitFor();
+    await page.evaluate(() => {
+      const key = "blindlaunch.97.links.v1";
+      const data = JSON.parse(sessionStorage.getItem(key));
+      data.links[0].action = "claim";
+      sessionStorage.setItem(key, JSON.stringify(data));
+    });
+    await page.reload();
+    await page.locator(".resume-state").waitFor();
+    await click(c, "Connect & check");
+    await page.locator(".recovery [role=alert]").waitFor();
+    assert.equal(await page.locator(".tx-row").count(), 0);
+    assert.equal(c.writes, 1);
+    page.once("dialog", (d) => d.accept());
+    await page.locator(".discard").click();
+    await page.locator(".recovery").waitFor({ state: "hidden" });
+    await page.evaluate(() =>
+      Object.defineProperty(window, "sessionStorage", {
+        get() {
+          throw Error("Storage blocked");
+        },
+      }),
+    );
+    await click(c, "Connect wallet");
+    await bid(c, 1234);
+    await page.getByText(/Storage unavailable/).waitFor();
+    assert.equal(JSON.parse(await journal(c)).transactions.length, 1);
+    assert.equal(c.writes, 2);
+  });
+  it("switches the observer between existing rounds without wallet access", async () => {
+    const a = await client(0),
+      b = await client(1);
+    const urlA = await deploy(a, false);
+    const urlB = await deploy(b, true);
+    const c = await client(2, urlA, true);
+    await c.page.locator(".watch form input").fill(urlB);
+    await c.page.locator(".watch form button").click();
+    await c.page.locator(".watch-result").waitFor();
+    assert.equal(c.page.url(), urlB);
+    assert.match(
+      await c.page.locator(".watch-result").innerText(),
+      /Public example/,
+    );
+    assert.equal(c.requests, 0);
+  });
+  it("requires a fresh read when the displayed snapshot goes offline", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, false);
+    await page.locator("#amount").fill("1121");
+    c.blockOffline = true;
+    await page.locator(".block-status button").click();
+    await page.getByText(/Last known block/).waitFor();
+    assert.equal(await page.locator(".copy-round").count(), 0);
+    assert.equal(c.writes, 1);
+    c.blockOffline = false;
+    await click(c, "Refresh round");
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Encrypt & submit" })
+      .waitFor();
+    assert.equal(await page.locator("#amount").inputValue(), "1121");
+    assert.equal(c.writes, 1);
+  });
+  it("keeps another invitation independent from the previous round after reload", async () => {
+    const a = await client(0),
+      b = await client(1);
+    const urlA = await deploy(a, false);
+    const urlB = await deploy(b, true);
+    await a.page.goto(urlB);
+    await a.page.locator(".watch-result").waitFor();
+    assert.equal(await a.page.locator(".resume-state").count(), 0);
+    await a.page.goto(urlA);
+    await a.page.locator(".resume-state").waitFor();
+    await click(a, "Connect & check");
+    await a.page.locator("#amount").waitFor();
+    a.page.once("dialog", (dialog) => dialog.accept());
+    await a.page.locator(".chainline .new").click();
+    await a.page.locator(".round-kind").waitFor();
+    assert.equal(
+      await a.page.evaluate(() =>
+        sessionStorage.getItem("blindlaunch.97.links.v1"),
+      ),
+      null,
+    );
+    assert.equal(a.writes, 1);
   });
   it("opens a testnet link without a wallet request and discards outdated estimates", async () => {
     const c = await client(0, origin + "/#testnet", true);

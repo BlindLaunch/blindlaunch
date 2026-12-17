@@ -14,6 +14,7 @@ import guidedData from "./guidedBuild.mts";
 import type { OnChain } from "./model";
 import { confirmLink } from "./journal.mts";
 import type { Action, RecordLink } from "./journal.mts";
+import type { TabRound } from "./tabRound";
 import type { BrowserWallet } from "./wallets";
 type Confirmed = (entry: RecordLink) => void;
 export type PendingTx = { hash: string; address: string; action: Action };
@@ -71,6 +72,42 @@ export async function confirmPending(
   await check(session);
   signal.throwIfAborted();
   return link;
+}
+
+export async function restoreRound(
+  session: Session,
+  saved: TabRound,
+  signal: AbortSignal,
+) {
+  await check(session);
+  signal.throwIfAborted();
+  const address = getAddress(saved.address);
+  const receipts = await Promise.all(
+    saved.links.map(({ hash }) => session.provider.getTransactionReceipt(hash)),
+  );
+  signal.throwIfAborted();
+  const links: RecordLink[] = [];
+  let reverted = false;
+  for (const [index, row] of saved.links.entries()) {
+    const receipt = receipts[index];
+    if (!receipt) throw Error("PENDING");
+    if (getAddress(receipt.from) !== session.account)
+      throw Error("OTHER_WALLET");
+    if (receipt.status === 0 && index === saved.links.length - 1) {
+      reverted = true;
+      break;
+    }
+    links.push(
+      confirmLink(row.action, row.hash, address, receipt, session.account).link,
+    );
+  }
+  const failedDeploy = reverted && saved.links[0].action === "deploy";
+  const state = failedDeploy ? undefined : await snapshot(session, address);
+  if (state && links.some((link) => link.block > state.block))
+    throw Error("PENDING");
+  await check(session);
+  signal.throwIfAborted();
+  return { address: failedDeploy ? "" : address, state, links, reverted };
 }
 
 export async function connect(w: BrowserWallet) {
@@ -218,6 +255,7 @@ export async function snapshot(
     joined: t.joined,
     claimed: t.claimed,
     timestamp: block.timestamp,
+    block: block.number,
     handles: [t.bid, t.allocation, t.refund, t.credits],
   };
 }

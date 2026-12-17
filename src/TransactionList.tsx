@@ -4,10 +4,12 @@ import { short } from "./model";
 
 export default function TransactionList({
   items,
+  stored,
   address,
   t,
 }: {
   items: RecordLink[];
+  stored: boolean;
   address: string;
   t: (en: string, zh: string) => string;
 }) {
@@ -67,10 +69,15 @@ export default function TransactionList({
         </a>
       ))}
       <small>
-        {t(
-          "Save before leaving this round or switching accounts. Public links only. No decrypted amounts.",
-          "离开轮次、刷新或切换账号前请先导出。仅含公开交易信息，不含解密金额。",
-        )}
+        {stored
+          ? t(
+              "This tab keeps public links only. Export before closing or disconnecting.",
+              "本标签页仅暂存公开交易信息。关闭页面或断开钱包前请导出。",
+            )
+          : t(
+              "Storage unavailable. Export before refreshing or leaving.",
+              "无法暂存记录，请在刷新或离开前导出。",
+            )}
       </small>
     </section>
   );

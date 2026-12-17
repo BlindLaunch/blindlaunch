@@ -10,4 +10,5 @@ export type OnChain = {
   claimed: boolean;
   handles: string[];
   timestamp: number;
+  block: number;
 };
