@@ -17,7 +17,7 @@
 | Who can decrypt? | The grant logic in `contracts/BlindLaunch.sol` and the simulated permission assertions in `contracts/test/CallProbe.sol` |
 | What can I reproduce without a wallet? | Run `npm run trace` with Node 24 after installation. The [method and limits](verification.md#access-and-gas) explain what each stage measures. |
 | Does settlement work? | Local decrypted mock receipts, two BSC read-only executions and the integer model |
-| Can I follow all participants locally? | With Chrome installed, run `npm ci` and `npm run test:browser` under Node 24. Nine local tests include a reviewer checking all eight public steps without a wallet. The SDK and wallet are simulated. |
+| Can I follow all participants locally? | With Chrome installed, run `npm ci` and `npm run test:browser` under Node 24. The browser tests include a reviewer checking all eight public steps without a wallet. The SDK and wallet are simulated. |
 | How will I verify the public transactions? | Inspect the deployed address, then select **Verify transaction logs** and open the participant exports together. The checker retrieves the receipts and flags missing steps. |
 | Can I inspect an actual round? | **Testnet** accepts an address without wallet access. A persistent deployment and wallet decryption still need to be demonstrated. |
 | What is left for production? | [Verification and limitations](verification.md) |

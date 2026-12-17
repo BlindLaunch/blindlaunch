@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
 import type { DeploymentQuote, Session } from "./chain";
 import type { Receipt, OnChain } from "./model";
@@ -109,10 +110,15 @@ export function useSale(t: (en: string, zh: string) => string) {
         "Select BNB Smart Chain Testnet (97) in your wallet.",
         "请在钱包选择 BNB 智能链测试网（97）。",
       );
-    if (reason === "NO_WALLET")
+    if (errObj.code === -32002)
       return t(
-        "No browser wallet detected. Install a wallet or try the simulation.",
-        "未检测到浏览器钱包。可以安装钱包或使用本地演示。",
+        "Open your wallet to finish the pending request.",
+        "已有请求等待处理，请打开钱包扩展确认或取消。",
+      );
+    if (errObj.code === 4100)
+      return t(
+        "Allow this site to connect in your wallet, then try again.",
+        "请先在钱包中允许本站连接，再重试。",
       );
     if (reason === "UNKNOWN" || reason.includes("invalid address"))
       return t(
@@ -207,7 +213,10 @@ export function useSale(t: (en: string, zh: string) => string) {
                   : joined
                     ? "waiting"
                     : "join";
-  async function run(op: typeof action | "check" = action) {
+  async function run(
+    op: typeof action | "check" = action,
+    selected?: BrowserWallet,
+  ) {
     if (busy || active.current || (op === "join" && !valid)) return;
     const id = ++sequence.current;
     const current = () => sequence.current === id;
@@ -245,7 +254,8 @@ export function useSale(t: (en: string, zh: string) => string) {
       const api = await import("./chain");
       if (!current()) return;
       if (op === "connect") {
-        const w = await api.connect();
+        if (!selected) return;
+        const w = await api.connect(selected);
         if (current()) setWallet(w);
       } else if (wallet) {
         if (op === "check") {

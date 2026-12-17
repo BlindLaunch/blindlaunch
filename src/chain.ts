@@ -5,7 +5,6 @@ import {
   getAddress,
   formatEther,
   keccak256,
-  type Eip1193Provider,
 } from "ethers";
 import { ensureTestnet } from "./testnet.mts";
 import data from "./saleBuild.mts";
@@ -13,23 +12,18 @@ import guidedData from "./guidedBuild.mts";
 import type { OnChain } from "./model";
 import { confirmLink } from "./journal.mts";
 import type { RecordLink } from "./journal.mts";
+import type { BrowserWallet } from "./wallets";
 type Confirmed = (entry: RecordLink) => void;
-type Wallet = Eip1193Provider & {
-  on?: (event: string, f: () => void) => void;
-  removeListener?: (event: string, f: () => void) => void;
-};
-declare global {
-  interface Window {
-    ethereum?: Wallet;
-  }
-}
-export async function connect() {
-  const w = window.ethereum;
-  if (!w) throw Error("NO_WALLET");
+
+export async function connect(w: BrowserWallet) {
+  // Ask the selected extension for access before requesting a switch. Some
+  // wallets disallow switching networks until this site is authorized.
+  const accounts = await w.request({ method: "eth_requestAccounts" });
+  if (!Array.isArray(accounts) || !accounts[0]) throw Error("ACCOUNT");
   await ensureTestnet(w);
   const provider = new BrowserProvider(w, undefined, { cacheTimeout: -1 });
-  await provider.send("eth_requestAccounts", []);
   const signer = await provider.getSigner();
+  if (signer.address !== getAddress(accounts[0])) throw Error("ACCOUNT");
   if ((await provider.getNetwork()).chainId !== 97n) throw Error("CHAIN");
   return { provider, signer, account: signer.address, wallet: w };
 }

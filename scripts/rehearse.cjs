@@ -74,7 +74,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await browser?.close();
   });
 
-  async function client(index, url = origin, spectator = false) {
+  async function client(
+    index,
+    url = origin,
+    spectator = false,
+    injection = "default",
+  ) {
     const context = await browser.newContext({
       serviceWorkers: "block",
       viewport: { width: 1366, height: 960 },
@@ -176,10 +181,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         );
       return data;
     });
-    await page.addInitScript(() => {
+    await page.addInitScript((injection) => {
       localStorage.setItem("language", "en");
       const listeners = {};
-      window.ethereum = {
+      const provider = {
         on: (name, fn) => (listeners[name] ??= new Set()).add(fn),
         removeListener: (name, fn) => listeners[name]?.delete(fn),
         request: async (params) => {
@@ -190,6 +195,43 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
           return window.localRequest(params);
         },
       };
+      window.unselectedCalls = 0;
+      const other = {
+        isMetaMask: true,
+        request: async () => {
+          window.unselectedCalls++;
+          throw Error("Wrong provider");
+        },
+      };
+      function announce() {
+        window.dispatchEvent(
+          new CustomEvent("eip6963:announceProvider", {
+            detail: Object.freeze({
+              info: {
+                name: "OKX Wallet",
+                rdns: "com.okex.wallet",
+                uuid: "884b58f6-bf23-4406-9000-493bc86cb239",
+              },
+              provider,
+            }),
+          }),
+        );
+      }
+      if (injection === "default") window.ethereum = provider;
+      if (injection === "okx" || injection === "mixed")
+        window.okxwallet = provider;
+      if (injection === "mixed") window.ethereum = other;
+      if (injection === "legacy")
+        window.ethereum = {
+          providers: [other, provider],
+          request: other.request,
+        };
+      if (injection === "eip6963" || injection === "mixed")
+        window.addEventListener("eip6963:requestProvider", announce);
+      if (injection === "late")
+        window.injectLate = () => {
+          window.okxwallet = { ethereum: provider };
+        };
       window.changeAccount = () =>
         listeners.accountsChanged.forEach((fn) => fn([]));
       window.testPause = async (stage) => {
@@ -198,7 +240,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
           window.resumeStep = done;
         });
       };
-    });
+    }, injection);
     await page.goto(url);
     if (url === origin)
       await page.getByRole("button", { name: "Testnet", exact: true }).click();
@@ -479,6 +521,81 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await change(c);
     assert.equal(c.decryptions, 1);
     assert.equal(c.writes, 4);
+  });
+  for (const injection of ["okx", "eip6963"]) {
+    it(
+      "connects and previews a guided round without window.ethereum via " +
+        injection,
+      async () => {
+        const c = await client(0, origin + "/#testnet", true, injection);
+        const { page } = c;
+        await page
+          .locator(".wallet-name")
+          .filter({ hasText: "OKX Wallet" })
+          .waitFor();
+        assert.equal(c.requests, 0);
+        assert.equal(
+          await page.evaluate(() => typeof window.ethereum),
+          "undefined",
+        );
+        if (injection === "okx") await click(c, "Connect wallet");
+        else await page.locator("header .wallet").click();
+        await page
+          .getByRole("button", { name: "1 + examples", exact: true })
+          .click();
+        await click(c, "Check setup");
+        await page.getByText("Simulated code matches").waitFor();
+        assert.equal(c.writes, 0);
+        await page.evaluate(() => window.changeAccount());
+        await page
+          .locator(".bid .primary")
+          .filter({ hasText: "Connect wallet" })
+          .waitFor();
+      },
+    );
+  }
+  for (const injection of ["mixed", "legacy"]) {
+    it(
+      "only requests access from the selected wallet with " +
+        injection +
+        " injection",
+      async () => {
+        const c = await client(0, origin + "/#testnet", true, injection);
+        const { page } = c;
+        await page.locator("header .wallet").click();
+        const options = page.locator(".wallet-option");
+        await options.first().waitFor();
+        assert.equal(await options.count(), 2);
+        assert.equal(c.requests, 0);
+        await options
+          .filter({
+            hasText: injection === "mixed" ? "OKX Wallet" : "Browser wallet",
+          })
+          .click();
+        await page.locator(".round-kind").waitFor();
+        await click(c, "Check setup");
+        await page.getByText("Simulated code matches").waitFor();
+        assert.equal(await page.evaluate(() => window.unselectedCalls), 0);
+        assert.equal(c.writes, 0);
+      },
+    );
+  }
+  it("recovers when site access becomes available with the picker open", async () => {
+    const c = await client(0, origin + "/#testnet", true, "late");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 680 });
+    await click(c, "Connect wallet");
+    const dialog = page.locator(".wallet-picker");
+    await dialog.getByText(/cannot see a wallet/).waitFor();
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await dialog.getByRole("button", { name: "Check again" }).click();
+    await page.evaluate(() => window.injectLate());
+    const button = dialog.getByRole("button", { name: "OKX Wallet" });
+    await button.waitFor();
+    assert.equal(c.requests, 0);
+    await button.click();
+    await page.locator(".round-kind").waitFor();
+    assert.equal(c.writes, 0);
   });
   it("opens a testnet link without a wallet request and discards outdated estimates", async () => {
     const c = await client(0, origin + "/#testnet", true);

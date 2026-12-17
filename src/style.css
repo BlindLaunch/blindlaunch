@@ -717,6 +717,65 @@ dialog {
   border-radius: 20px;
   padding: 0;
 }
+.wallet-name {
+  color: var(--mint);
+  background: #152922;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.wallet-picker {
+  margin: auto;
+}
+.wallet-picker h2 {
+  font-size: 20px;
+}
+.wallet-option,
+.wallet-retry {
+  width: 100%;
+  padding: 14px;
+  font-size: 14px;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.wallet-option {
+  background: #14232a;
+  border: 1px solid #2b4347;
+  text-align: left;
+  gap: 12px;
+}
+.wallet-option b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.wallet-option svg {
+  color: var(--mint);
+  flex-shrink: 0;
+}
+.wallet-option:hover {
+  border-color: var(--mint);
+}
+.wallet-picker ol {
+  padding-left: 20px;
+  margin: 12px 0 0;
+  line-height: 1.65;
+}
+.wallet-picker li + li {
+  margin-top: 8px;
+}
+.wallet-picker li::marker,
+.wallet-picker bdi {
+  color: var(--mint);
+}
+.wallet-picker bdi {
+  overflow-wrap: anywhere;
+}
+.wallet-retry {
+  color: var(--mint);
+  background: #152922;
+}
 dialog::backdrop {
   background: #02070bd1;
   backdrop-filter: blur(6px);

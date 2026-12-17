@@ -37,6 +37,7 @@ import PublicRoundPanel from "./PublicRoundPanel";
 import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
+import { useWalletPicker } from "./WalletPicker";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 
@@ -52,6 +53,11 @@ function App() {
   });
   const t = (a: string, b: string) => (en ? a : b);
   const s = useSale(t);
+  const wallets = useWalletPicker(
+    s.live && !s.wallet,
+    (w) => s.run("connect", w),
+    t,
+  );
   type Page = "simulation" | "verify" | "testnet" | "compare" | "trace";
   const [page, setPage] = useState<Page>(() => {
     if (s.live) return "testnet";
@@ -224,7 +230,7 @@ function App() {
                   return;
                 }
                 if (s.wallet) s.disconnect();
-                else s.run("connect");
+                else wallets.start();
               }}
             >
               <Wallet />
@@ -542,6 +548,9 @@ function App() {
                         </button>
                       </div>
                     )}
+                    {action === "connect" && wallets.label && (
+                      <span className="wallet-name">{wallets.label}</span>
+                    )}
                     <p>{info[action]}</p>
                     {action === "deploy" && s.quote && (
                       <section className="deploy-quote" aria-live="polite">
@@ -589,11 +598,13 @@ function App() {
                     !!s.busy || (preview && !s.valid) || action === "finished"
                   }
                   onClick={() =>
-                    s.live && s.receipt
-                      ? s.hide()
-                      : needsCheck
-                        ? s.run("check")
-                        : s.run()
+                    action === "connect"
+                      ? wallets.start()
+                      : s.live && s.receipt
+                        ? s.hide()
+                        : needsCheck
+                          ? s.run("check")
+                          : s.run()
                   }
                 >
                   {s.busy ? (
@@ -789,6 +800,7 @@ function App() {
           </span>
         </footer>
       </main>
+      {wallets.picker}
       <dialog
         className="lab"
         aria-labelledby="lab-title"
