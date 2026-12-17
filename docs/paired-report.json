@@ -1,0 +1,16 @@
+{
+  "schema": "blindlaunch-pair-v1",
+  "chainId": 97,
+  "block": 148986181,
+  "blockHash": "0x971cdeb9fd73cd409fcab22116dac24920c08c806ed8654d1f5476943588b6cf",
+  "recordedAt": "2026-12-17T10:27:08.152Z",
+  "elapsedSeconds": 1.4,
+  "from": "0x06bf7581a192FA817ada8D3609b10283Aab1E8C1",
+  "inputs": [
+    "0x5a6223631b5bdf0bd407ccae6ccc342a5a9e071449c5fa7e7f12d9ae934d452a",
+    "0x905e21df5effe8a67b9bd6718796158c26c7ad89ea57156be46d3aeae76f071c"
+  ],
+  "saleRuntimeHash": "0x3ca896ec7c78768c7fe6d35aaf1361f404f0b37b9cdd9d252606a2285e9268f6",
+  "probeRuntimeHash": "0xe4ca9e1c73e3cd587f45122134ee0c6f41327780829b0c821956fa517eb91e2d",
+  "scope": "Two isolated eth_call simulations. Execution and ACL checks only. No plaintext decrypted or transaction sent."
+}

@@ -1,0 +1,84 @@
+# What the evidence means
+
+## The decision a public book gives away
+
+A community allocates 3,000 test units at a fixed price. The third bidder needs 1,100 units for a planned use and requests 1,800. Revealing the first two bids gives this bidder the option to pass on the second round. With sealed orders they must commit without seeing that distribution.
+
+| Public teaching example | First two bids | Last bid | Demand | Last fill | Last refund | Final credits |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 600 and 2,400 | 1,800 | 4,800 | 1,200 | 600 | 1,800 |
+| B | 1,400 and 1,600 | 1,800 | 4,800 | 1,000 | 800 | 2,000 |
+
+The examples are synthetic and published in the source. Total demand appears only as a teaching aid. Shared amounts are not taken from a wallet. Standard rounds expose no plaintext demand total. The guided contract deliberately includes two known seats. The admission order remains public and a user who controls multiple wallets could take multiple seats.
+
+## Reproduce the evidence
+
+Install with Node 24 and `npm ci`. Run commands from the source root.
+
+1. **Test the contract locally.** Run `npm test`. In `test/sale.js`, the paired test deploys two instances to a local FHEVM mock, uses the same three accounts, checks the four decrypted receipt fields for each participant, and checks denial for another account. The two lists of seven sale event topics and data are identical. The comparison excludes emitting contract addresses, host protocol logs, timing, gas and ciphertexts. It proves no general indistinguishability claim.
+2. **Check execution on chain 97.** Run `npm run compare` or use **Why privacy? → Check both rounds**. The bundled fixtures use one disposable caller label, the same derived sale and seat addresses, and six distinct handles. Two isolated calls run at a shared block number. The verifier rechecks the block hash before reporting success. It requires the local harness runtime from both calls. In each simulation three participants join and claim. The constructor checks four handles per participant for holder and contract grants, absent peer grants and disabled public decryption. All simulated changes are discarded. These checks cannot establish the plaintext values behind the fixtures.
+3. **Regenerate inputs.** Run `npm run probe` to produce a new standard example or `npm run probe -- --paired` to generate the second example against the bundled caller label. New ciphertexts give new hashes. Use `npm run replay -- output/your-log.json` for an individual v2 run log. The paired report is a summary. Reproduce it with `npm run compare`, using the two files under `fixtures/`. A testnet protocol upgrade may require fresh proofs. Only public sample data belongs in the fixtures.
+4. **Inspect an actual deployment.** Open **Testnet → Inspect a round**, paste the deployed address, or use `npm run inspect:round -- 0x...`. The reader checks chain ID, runtime identity and public ticket state at one block. It reports example seats separately and excludes those seats from the claims denominator. The public report contains address and status data. It omits ticket handles, personal amounts, authorization signatures and proofs. No wallet connects for inspection. A claim flag does not establish successful wallet decryption.
+
+The included comparison record was generated at BSC Testnet block 148986181. A later replay selects a new block. The record is an editable diagnostic, not a transaction receipt. Public RPCs see request metadata. The site and CLI assume their responses are honest.
+
+## Access and gas
+
+Open **Access & gas** or run `npm run trace` after `npm ci`. A fresh run sends two isolated creation calls at a shared BSC Testnet block. The reporter checks the chain ID and rereads the block hash. The saved example at block 148993252 is a local observation. A reported block identifies the state used for the call. The explorer has no transaction to replay.
+
+`contracts/test/RoundTrace.sol` reproduces the original creation order so the sale and three helper addresses match the public fixture proofs. It calls the same sale code. Each inspection checks seat order, sale and claim flags, nonzero field handles, grants to the holder and sale, absence of grants to either other seat and disabled public decryption. Prior to claims, it additionally checks that allocation and refund handles are unset. The ACL grants permit the sale to compute on ciphertexts. They do not hand plaintext to the application.
+
+| Checkpoint | Fields per seat | One round | Both rounds |
+| --- | --- | ---: | ---: |
+| After the third bid | Bid, remaining credits | 6 | 12 |
+| After settlement | Bid, remaining credits again | 6 | 12 |
+| After all claims | Bid, allocation, refund, updated credits | 12 | 24 |
+
+These are repeated observations of current ticket fields. A handle can appear at multiple checkpoints. The check does not enumerate every possible grantee, cover the internal cap or prove revocation for a previous balance. No values are decrypted. The modeled fills come from the local reference and mock tests.
+
+### Eight measured operations
+
+The wrapper uses `gasleft()` immediately around the sale creation, each helper's bid, the sale settlement and each helper's claim. The figures below are from `fixtures/trace.json`.
+
+| Operation | A | B |
+| --- | ---: | ---: |
+| Create sale | 961,168 | 961,168 |
+| Bid 1 | 478,001 | 478,001 |
+| Bid 2 | 403,082 | 403,082 |
+| Bid 3 | 401,082 | 401,082 |
+| Settle | 230,462 | 230,462 |
+| Each claim, three times | 248,544 | 248,544 |
+| Sum of measured intervals | 3,219,427 | 3,219,427 |
+
+The measured calls include helper overhead and benefit from state already accessed in the same execution. The intervals exclude helper creation, intervening inspections and transaction overhead. Separate transactions will have different execution contexts. This comparison establishes neither constant gas for arbitrary bids nor the absence of information leakage. It cannot estimate fees, prove relayer performance or establish mainnet capacity.
+
+The report binds each call to the current sale runtime and a digest of the exact ABI-encoded handles and proofs. The decoder also checks the version, canonical encoding, stage counts and positive bounded gas readings. The two input hashes refer to the original replay format. The separate call hashes bind the caller label and trace creation data. Tests compare the saved hashes with the current artifacts. No report is signed. Results depend on the RPC and should be reproduced independently.
+
+## Rehearse the browser flow
+
+With Chrome installed, run `npm run test:browser`. This launches fresh browser contexts, builds the app in memory and directs the app's requests to the local Hardhat network. The test adapter reports chain 97 to the UI while the EVM runs on 31337. It replaces the SDK adapter for this build only. The sale contract, app screens, journal parser and receipt checks use project code. The wallet, FHE operations and permit approval are simulated. The test rejects unexpected browser network requests. The local hashes and addresses in the rehearsal images have no public testnet meaning.
+
+The nine cases cover an offline or cancelled report refresh, a one-wallet sale with two public examples, a three-account sale including independent review, expiry during encryption, account change during encryption, inconsistent decrypted amounts and an account change during permit approval, and a cancelled deployment. They also exercise setup checks after a round type or account change and verify that a balance or runtime mismatch stops deployment. To save labeled screenshots set `BLINDLAUNCH_CAPTURE=1` before running the command.
+
+## Review a deployed round without a wallet
+
+Each participant selects **Save links** after confirmation. Export before reloading, switching wallets or leaving Testnet. Include files from the deployer and settler if they used separate browsers. Each file contains a schema label, chain ID, contract address and an array of actions, transaction hashes and block numbers. Sharing the files can link activity across participants. They contain no plaintext receipts or permits.
+
+Choose **Verify transaction logs** in the round inspector or run `npm run verify:transactions -- one.json two.json three.json`. The checker accepts up to eight files of 32 KiB each for one sale. It merges identical entries, rejects conflicting metadata and independently reads the receipts. It checks the creation address, transaction success, sender and event where applicable, seat and claim state, and recorded block numbers against the inspected round. A full three-seat round has eight steps. A guided round has four. A timed-out standard round only counts the occupied seats.
+
+The CLI exits with 0 for a full set, 2 for a partial set or 1 on an error. Missing steps indicate missing evidence or unfinished work. A successful check establishes the public transaction history under the selected RPC's view. It cannot demonstrate a decryption permit, the receipt amounts or who controlled the wallets. Keep wallet-authorized decryption as a separate demonstration using synthetic data.
+
+## Integer settlement check
+
+`npm run verify:math` checks the integer formula separately from Solidity execution. A submitted uint32 is saturated to 3,000. A missing seat contributes zero. Sort the three capped amounts as x ≤ y ≤ z. In the contract, min of all three produces x. The smaller of max(a,b) and max(min(a,b),c) produces the median y. All cap calculations use only x and y.
+
+The script checks every one of 4,504,501 ordered pairs with 0 ≤ x ≤ y ≤ 3,000 against an independent rule. Start with three equal shares. If the smallest bid fits, pay it in full and split the rest. If the next smallest also fits, the last bidder takes up to the remainder. Under both descriptions the last fill is min(z, cap). For fixed x and y the two earlier fills are constant. Total issuance is linear on either side of the last bid's cap. The model checks the endpoints and the cap when reachable. The sequential rule fills all orders whenever total demand fits and otherwise leaves at most one unit unissued.
+
+Counting permutations of each sorted triple covers 3,001³ = 27,027,009,001 possible ordered inputs. This is a reduction of the input space. It is not billions of on-chain calls or a proof of compiler, protocol or bytecode correctness. The runner also tests the browser formula independently at rounding boundaries. Mock contract tests compare receipts to fixed expected numbers.
+
+## Before real use
+
+- Complete a persistent BSC testnet round with three independent participants and a recorded wallet-authorized receipt. Retain transaction links and verify the runtime against the published commit.
+- Review admission, collusion and denial of service. A public slot can be occupied with an encrypted zero bid. A person may control multiple wallets. The current contract deliberately has no proof of personhood.
+- Review privacy leakage from individual results, public timing, relayer metadata, and guided examples. Separately assess browser integrity and the assumptions of the Zama host contracts, coprocessors, ACL and key management.
+- No transferable balances, payment custody, token redemption or mainnet deployment are implemented. Real assets require a separate design, independent review and operational controls. Do not send funds.

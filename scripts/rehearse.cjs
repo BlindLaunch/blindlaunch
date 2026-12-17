@@ -1,0 +1,552 @@
+// End-to-end UI exercise. Hardhat's ephemeral EVM and local FHEVM mock only.
+// The browser has no extensions, cannot reach the network and never gets keys.
+const { strict: assert } = require("node:assert");
+const { resolve } = require("node:path");
+const { readFileSync } = require("node:fs");
+const { chromium } = require("playwright");
+const { ethers, fhevm, network } = require("hardhat");
+const { FhevmType } = require("@fhevm/hardhat-plugin");
+
+describe("Isolated browser rehearsal · local EVM · mock FHE and permits", function () {
+  this.timeout(180000);
+  let browser, users, files, parseJournals, verifyJournal;
+  const origin = "http://blindlaunch.test";
+  const external = new Set();
+  const errors = [];
+  const clients = [];
+  const allowed = new Set([
+    "eth_blockNumber",
+    "eth_getBlockByNumber",
+    "eth_getBlockByHash",
+    "eth_getCode",
+    "eth_getTransactionByHash",
+    "eth_getTransactionReceipt",
+    "eth_getTransactionCount",
+    "eth_call",
+    "eth_estimateGas",
+    "eth_sendTransaction",
+    "eth_gasPrice",
+    "eth_getBalance",
+    "eth_maxPriorityFeePerGas",
+  ]);
+  before(async function () {
+    assert.equal(network.name, "hardhat");
+    assert.equal((await ethers.provider.getNetwork()).chainId, 31337n);
+    users = await ethers.getSigners();
+    ({ parseJournals, verifyJournal } = await import("../src/journal.mts"));
+    const { build } = await import("vite");
+    const result = await build({
+      logLevel: "error",
+      build: { write: false },
+      plugins: [
+        {
+          name: "offline-application-test",
+          enforce: "pre",
+          resolveId(id, source) {
+            if (id === "./sdk" && /\/src\/(zama|probe)\.ts$/.test(source || ""))
+              return resolve("scripts/browser-sdk-mock.mjs");
+          },
+        },
+      ],
+    });
+    files = new Map(
+      result.output.map((f) => [
+        "/" + f.fileName,
+        f.type === "chunk" ? f.code : Buffer.from(f.source),
+      ]),
+    );
+    files.set("/mark.svg", readFileSync("public/mark.svg"));
+    assert.ok(
+      ![...files.keys()].some((k) => k.includes("tfhe_bg")),
+      "Unexpected real SDK in test",
+    );
+    browser = await chromium.launch({
+      headless: true,
+      channel: process.env.BLINDLAUNCH_BROWSER || "chrome",
+    });
+  });
+  afterEach(async () => {
+    for (const { page } of clients.splice(0)) await page.context().close();
+    assert.deepEqual([...external], []);
+    assert.deepEqual(errors, []);
+  });
+  after(async () => {
+    await browser?.close();
+  });
+
+  async function client(index, url = origin, spectator = false) {
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      viewport: { width: 1366, height: 960 },
+    });
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      // Satisfy the public observer's read-only queries in-process as well.
+      if (url.origin === "https://bsc-testnet.bnbchain.org") {
+        const { id, method, params } = route.request().postDataJSON();
+        assert.ok(
+          [
+            "eth_chainId",
+            "eth_getBlockByNumber",
+            "eth_getCode",
+            "eth_call",
+            "eth_getTransactionReceipt",
+          ].includes(method),
+        );
+        const result =
+          method === "eth_chainId"
+            ? "0x61"
+            : await network.provider.send(method, params);
+        return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+      }
+      if (url.origin !== origin) {
+        external.add(url.hostname);
+        return route.abort();
+      }
+      const name = url.pathname === "/" ? "/index.html" : url.pathname;
+      const body = files.get(name);
+      if (!body) return route.fulfill({ status: 404, body: "" });
+      const contentType = name.endsWith(".js")
+        ? "application/javascript"
+        : name.endsWith(".css")
+          ? "text/css"
+          : name.endsWith(".html")
+            ? "text/html;charset=utf-8"
+            : name.endsWith(".svg")
+              ? "image/svg+xml"
+              : "font/woff2";
+      await route.fulfill({ body, contentType });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(14000);
+    page.on("pageerror", (e) => errors.push(e.message.slice(0, 150)));
+    const state = { page, index, writes: 0, decryptions: 0, requests: 0 };
+    clients.push(state);
+    const user = () => users[state.index];
+    await page.exposeFunction(
+      "localRequest",
+      async ({ method, params = [] }) => {
+        state.requests++;
+        // The app expects chain 97. Only this test adapter exposes that ID to the UI.
+        if (method === "eth_chainId") return "0x61";
+        if (method === "eth_accounts" || method === "eth_requestAccounts")
+          return [user().address];
+        if (!allowed.has(method)) {
+          errors.push("Unexpected RPC: " + method);
+          throw Error(method);
+        }
+        if (method === "eth_getBalance" && state.lowBalance) return "0x1";
+        if (method === "eth_call" && !params[0]?.to && state.wrongCode)
+          return "0x01";
+        if (method === "eth_sendTransaction") {
+          assert.equal(network.name, "hardhat");
+          assert.equal(ethers.getAddress(params[0].from), user().address);
+          assert.equal(BigInt(params[0].value || 0), 0n);
+          state.writes++;
+        }
+        try {
+          return await network.provider.send(method, params);
+        } catch (e) {
+          console.error("Local RPC", method, e.message.slice(0, 95));
+          throw e;
+        }
+      },
+    );
+    await page.exposeFunction("localSeal", async (address, amount) => {
+      const encrypted = await fhevm
+        .createEncryptedInput(address, user().address)
+        .add32(amount)
+        .encrypt();
+      return {
+        encryptedValues: [ethers.hexlify(encrypted.handles[0])],
+        inputProof: ethers.hexlify(encrypted.inputProof),
+      };
+    });
+    await page.exposeFunction("localRead", async (address, handles) => {
+      state.decryptions++;
+      const data = {};
+      for (const handle of handles)
+        data[handle] = Number(
+          await fhevm.userDecryptEuint(
+            FhevmType.euint32,
+            handle,
+            address,
+            user(),
+          ),
+        );
+      return data;
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem("language", "en");
+      const listeners = {};
+      window.ethereum = {
+        on: (name, fn) => (listeners[name] ??= new Set()).add(fn),
+        removeListener: (name, fn) => listeners[name]?.delete(fn),
+        request: async (params) => {
+          if (window.cancelOnce && params.method === "eth_sendTransaction") {
+            window.cancelOnce = false;
+            throw Object.assign(Error("user rejected"), { code: 4001 });
+          }
+          return window.localRequest(params);
+        },
+      };
+      window.changeAccount = () =>
+        listeners.accountsChanged.forEach((fn) => fn([]));
+      window.testPause = async (stage) => {
+        if (window.pauseAt !== stage) return;
+        await new Promise((done) => {
+          window.resumeStep = done;
+        });
+      };
+    });
+    await page.goto(url);
+    if (url === origin)
+      await page.getByRole("button", { name: "Testnet", exact: true }).click();
+    if (new URL(url).searchParams.has("sale"))
+      await page.locator(".watch-result").waitFor();
+    if (!spectator) await click(state, "Connect wallet");
+    return state;
+  }
+  async function click({ page }, name) {
+    const button = page.locator(".bid .primary").filter({ hasText: name });
+    try {
+      await button.click();
+    } catch (e) {
+      console.error(
+        name,
+        (await page.locator(".bid").innerText()).slice(0, 330),
+      );
+      throw e;
+    }
+  }
+  async function deploy(c, guided) {
+    if (guided)
+      await c.page
+        .getByRole("button", { name: "1 + examples", exact: true })
+        .click();
+    await click(c, "Check setup");
+    await c.page.getByText("Simulated code matches").waitFor();
+    assert.equal(c.writes, 0);
+    await click(c, guided ? "Deploy guided round" : "Deploy test round");
+    await c.page.locator(".bid #amount").waitFor();
+    return c.page.url();
+  }
+  async function bid(c, n) {
+    await c.page.locator("#amount").fill(String(n));
+    await click(c, "Encrypt & submit");
+    await c.page.locator(".tx-row").filter({ hasText: "Bid" }).waitFor();
+  }
+  async function receipt(c, fill, refund) {
+    await click(c, "Decrypt my receipt");
+    const panel = c.page.locator(".results");
+    await panel.waitFor();
+    const text = await panel.innerText();
+    assert.ok(text.includes(fill + " NOVA") && text.includes(refund), text);
+  }
+  async function capture({ page }, name) {
+    if (process.env.BLINDLAUNCH_CAPTURE !== "1") return;
+    const old = page.viewportSize();
+    await page.setViewportSize({ width: 1196, height: 972 });
+    const css = await page.addStyleTag({
+      content: `
+     body::before{content:"LOCAL HARDHAT ONLY    /    MOCK WALLET + FHE    /    NO PUBLIC TRANSACTIONS";
+       display:block;background:#ffd886;color:#38240b;font-weight:800;font-size:15px;letter-spacing:2px;text-align:center;padding:16px}
+     .hero,.subbar,footer{display:none}
+     .frame .grid{margin-top:14px}
+     .panel{padding:20px 24px}
+     .watch p,.watch form{margin:8px 0}
+     .watch-result .between,.review-result .tx-row{padding-block:6px}
+     .watch small{margin:6px 0;line-height:1.4}
+     .tx-list .tx-row{padding:8px 0}
+     .chainline{margin-top:14px}
+   `,
+    });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo(0, 0);
+    });
+    await page.screenshot({
+      path: "output/rehearsal/local-" + name + ".png",
+      animations: "disabled",
+    });
+    await css.evaluate((el) => el.remove());
+    await page.setViewportSize(old);
+  }
+  async function journal({ page }) {
+    const href = await page.locator(".tx-list [download]").getAttribute("href");
+    const text = decodeURIComponent(href.split(",")[1]);
+    const data = JSON.parse(text);
+    assert.deepEqual(Object.keys(data).sort(), [
+      "address",
+      "chainId",
+      "schema",
+      "transactions",
+    ]);
+    for (const item of data.transactions)
+      assert.deepEqual(Object.keys(item).sort(), ["action", "block", "hash"]);
+    return text;
+  }
+  async function review(files) {
+    const block = await ethers.provider.getBlock("latest");
+    return verifyJournal(parseJournals(files), {
+      block: block.number,
+      blockHash: block.hash,
+      code: (addr) => ethers.provider.getCode(addr, block.number),
+      call: (tx) => ethers.provider.call({ ...tx, blockTag: block.number }),
+      receipt: (hash) =>
+        network.provider.send("eth_getTransactionReceipt", [hash]),
+    });
+  }
+  it("keeps recorded results clearly labeled when a trace is cancelled or offline", async () => {
+    const observer = await client(0, origin, true);
+    const { page } = observer;
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await button("Access & gas").click();
+    const source = page.locator(".trace-source");
+    const saved = await source.innerText();
+    assert.match(saved, /Saved example/);
+    assert.equal(await page.locator(".gas-panel tbody tr").count(), 8);
+    let requested = 0;
+    let hold = true;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      requested++;
+      const { method } = route.request().postDataJSON();
+      assert.equal(method, "eth_chainId");
+      if (hold) await new Promise((resolve) => setTimeout(resolve, 350));
+      await route.abort();
+    });
+    await button("Run on BSC Testnet").click();
+    await button("Cancel check").click();
+    assert.equal(await source.innerText(), saved);
+    hold = false;
+    await button("Run on BSC Testnet").click();
+    await page.locator(".trace-failure").waitFor();
+    assert.equal(await source.innerText(), saved);
+    assert.equal(await page.locator(".trace-source .fresh").count(), 0);
+    assert.ok(requested >= 2);
+    assert.equal(observer.requests, 0);
+    await button("Compare the two order books").click();
+    assert.match(page.url(), /#compare$/);
+  });
+
+  it("guided round reconciles four confirmed references and a private receipt", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await receipt(c, "1,200", "600");
+    const result = await review([await journal(c)]);
+    assert.ok(result.complete && result.guided);
+    assert.equal(result.transactions.length, 4);
+    assert.equal(c.writes, 4);
+    assert.equal(c.decryptions, 1);
+    await c.page.setViewportSize({ width: 320, height: 744 });
+    assert.ok(
+      await c.page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await click(c, "Hide receipt");
+    assert.equal(await c.page.locator(".results").count(), 0);
+  });
+  it("merges all three participants’ exports, detects missing steps and rejects mismatches", async () => {
+    const a = await client(0);
+    const url = await deploy(a, false);
+    await bid(a, 600);
+    const b = await client(1, url);
+    await bid(b, 2400);
+    const c = await client(2, url);
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Claim allocation" })
+      .waitFor();
+    await capture(c, "claim");
+    await click(c, "Claim allocation");
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Decrypt my receipt" })
+      .waitFor();
+    await capture(c, "permit");
+    await receipt(c, "1,200", "600");
+    await capture(c, "receipt");
+    for (const peer of [a, b]) {
+      if (
+        await peer.page
+          .locator(".bid .primary")
+          .filter({ hasText: "Refresh round" })
+          .count()
+      )
+        await click(peer, "Refresh round");
+      await click(peer, "Claim allocation");
+    }
+    await receipt(a, "600", "0");
+    await receipt(b, "1,200", "1,200");
+    const docs = await Promise.all([a, b, c].map(journal));
+    const viewer = await client(3, url, true);
+    const picker = viewer.page.locator(".proof-review input");
+    const files = docs.map((text, i) => ({
+      name: "record-" + i + ".json",
+      mimeType: "application/json",
+      buffer: Buffer.from(text),
+    }));
+    await picker.setInputFiles(files.slice(1));
+    await viewer.page.getByText("Partial record", { exact: false }).waitFor();
+    await picker.setInputFiles(files);
+    await viewer.page
+      .getByText("All steps verified", { exact: false })
+      .waitFor();
+    assert.equal(
+      await viewer.page.locator(".review-result .tx-row").count(),
+      8,
+    );
+    await capture(viewer, "eight-events");
+    await viewer.page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await viewer.page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.equal(viewer.requests, 0);
+    const result = await review([...docs, docs[0]]);
+    assert.ok(result.complete && !result.guided);
+    assert.equal(result.transactions.length, 8);
+    assert.equal((await review(docs.slice(1))).complete, false);
+    const edited = JSON.parse(docs[0]);
+    edited.transactions[0].block++;
+    await assert.rejects(review([JSON.stringify(edited)]), /BLOCK/);
+    const wrong = JSON.parse(docs[0]);
+    wrong.transactions[1].action = "claim";
+    await assert.rejects(review([JSON.stringify(wrong)]), /EVENT/);
+  });
+  it("never sends a bid if the ten minute window expired while encrypting", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await pause(c, "encrypt", "Encrypt & submit");
+    await network.provider.send("evm_increaseTime", [601]);
+    await network.provider.send("evm_mine");
+    await c.page.evaluate(() => window.resumeStep());
+    await c.page.getByText("Round state changed.", { exact: false }).waitFor();
+    assert.equal(c.writes, 1);
+  });
+  async function pause(c, stage, action) {
+    await c.page.evaluate((stage) => {
+      window.pauseAt = stage;
+    }, stage);
+    await click(c, action);
+    await c.page.waitForFunction(() => !!window.resumeStep);
+  }
+  async function change(c) {
+    c.index = 1;
+    await c.page.evaluate(() => {
+      window.changeAccount();
+      window.resumeStep();
+    });
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    await c.page.waitForTimeout(250);
+    assert.equal(await c.page.locator(".tx-list,.results").count(), 0);
+  }
+  it("discards pending encryption after changing accounts", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await pause(c, "encrypt", "Encrypt & submit");
+    await change(c);
+    assert.equal(c.writes, 1);
+  });
+  it("rejects an inconsistent receipt and stops decryption when the permit account changes", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await c.page.evaluate(() => {
+      window.badReceipt = true;
+    });
+    await click(c, "Decrypt my receipt");
+    await c.page
+      .getByText("Receipt values did not reconcile.", { exact: false })
+      .waitFor();
+    assert.equal(await c.page.locator(".results").count(), 0);
+    await c.page.evaluate(() => {
+      window.badReceipt = false;
+    });
+    await pause(c, "permit", "Decrypt my receipt");
+    await change(c);
+    assert.equal(c.decryptions, 1);
+    assert.equal(c.writes, 4);
+  });
+  it("opens a testnet link without a wallet request and discards outdated estimates", async () => {
+    const c = await client(0, origin + "/#testnet", true);
+    const { page } = c;
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    await page.reload();
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    assert.equal(c.requests, 0);
+    await click(c, "Connect wallet");
+    await click(c, "Check setup");
+    const panel = page.locator(".deploy-quote");
+    await panel.waitFor();
+    assert.match(await panel.innerText(), /Est. deployment fee/);
+    await page
+      .getByRole("button", { name: "1 + examples", exact: true })
+      .click();
+    assert.equal(await panel.count(), 0);
+    c.lowBalance = true;
+    await click(c, "Check setup");
+    await page.getByText(/Insufficient test BNB/).waitFor();
+    assert.match(
+      await page.locator(".bid .primary").innerText(),
+      /Check setup/,
+    );
+    c.lowBalance = false;
+    await click(c, "Check setup");
+    await page.getByText("Refresh estimate").waitFor();
+    await page.evaluate(() => window.changeAccount());
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    assert.equal(await panel.count(), 0);
+    assert.equal(c.writes, 0);
+  });
+  it("checks funding and runtime again just before a deployment request", async () => {
+    const c = await client(0);
+    await click(c, "Check setup");
+    await c.page.getByText("Refresh estimate").waitFor();
+    c.wrongCode = true;
+    await click(c, "Deploy test round");
+    await c.page.getByText(/Simulated code did not match/).waitFor();
+    assert.equal(c.writes, 0);
+    c.wrongCode = false;
+    await click(c, "Check setup");
+    await c.page.getByText("Refresh estimate").waitFor();
+    c.lowBalance = true;
+    await click(c, "Deploy test round");
+    await c.page.getByText(/You need test BNB/).waitFor();
+    assert.equal(c.writes, 0);
+  });
+  it("recovers from a cancelled deployment without a phantom transaction record", async () => {
+    const c = await client(0);
+    await c.page.evaluate(() => {
+      window.cancelOnce = true;
+    });
+    await click(c, "Check setup");
+    await click(c, "Deploy test round");
+    await c.page.getByText("Wallet request cancelled.").waitFor();
+    assert.equal(c.writes, 0);
+    assert.equal(await c.page.locator(".tx-list").count(), 0);
+    await deploy(c, false);
+    assert.equal(c.writes, 1);
+  });
+});

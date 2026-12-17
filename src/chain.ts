@@ -1,0 +1,231 @@
+import {
+  BrowserProvider,
+  Contract,
+  ContractFactory,
+  getAddress,
+  formatEther,
+  keccak256,
+  type Eip1193Provider,
+} from "ethers";
+import { ensureTestnet } from "./testnet.mts";
+import data from "./saleBuild.mts";
+import guidedData from "./guidedBuild.mts";
+import type { OnChain } from "./model";
+import { confirmLink } from "./journal.mts";
+import type { RecordLink } from "./journal.mts";
+type Confirmed = (entry: RecordLink) => void;
+type Wallet = Eip1193Provider & {
+  on?: (event: string, f: () => void) => void;
+  removeListener?: (event: string, f: () => void) => void;
+};
+declare global {
+  interface Window {
+    ethereum?: Wallet;
+  }
+}
+export async function connect() {
+  const w = window.ethereum;
+  if (!w) throw Error("NO_WALLET");
+  await ensureTestnet(w);
+  const provider = new BrowserProvider(w, undefined, { cacheTimeout: -1 });
+  await provider.send("eth_requestAccounts", []);
+  const signer = await provider.getSigner();
+  if ((await provider.getNetwork()).chainId !== 97n) throw Error("CHAIN");
+  return { provider, signer, account: signer.address, wallet: w };
+}
+export type Session = Awaited<ReturnType<typeof connect>>;
+async function check({ provider, account }: Session) {
+  if (Number(await provider.send("eth_chainId", [])) !== 97)
+    throw Error("CHAIN");
+  const [active] = await provider.send("eth_accounts", []);
+  if (!active || getAddress(active) !== account) throw Error("ACCOUNT");
+}
+export type DeploymentQuote = {
+  balance: string;
+  fee: string;
+  funded: boolean;
+};
+
+export async function previewDeployment(
+  session: Session,
+  guided: boolean,
+  signal: AbortSignal,
+): Promise<DeploymentQuote> {
+  await check(session);
+  signal.throwIfAborted();
+  const build = guided ? guidedData : data;
+  const { account, provider } = session;
+  const tx = { from: account, data: build.bytecode, value: "0x0" };
+  const [balance, gas, price, runtime] = await Promise.all([
+    provider.send("eth_getBalance", [account, "latest"]),
+    provider.send("eth_estimateGas", [tx]),
+    provider.send("eth_gasPrice", []),
+    provider.send("eth_call", [tx, "latest"]),
+  ]);
+  signal.throwIfAborted();
+  if (keccak256(runtime) !== keccak256(build.deployedBytecode))
+    throw Error("RUNTIME");
+  if (
+    ![balance, gas, price].every(
+      (v) => typeof v === "string" && /^0x[0-9a-f]+$/i.test(v),
+    ) ||
+    BigInt(gas) <= 0n ||
+    BigInt(price) <= 0n
+  )
+    throw Error("RPC");
+  const fee = BigInt(gas) * BigInt(price);
+  await check(session);
+  signal.throwIfAborted();
+  return {
+    balance: formatEther(balance),
+    fee: formatEther(fee),
+    funded: BigInt(balance) >= fee,
+  };
+}
+
+export async function deploy(
+  session: Session,
+  report: (h: string) => void,
+  guided: boolean,
+  confirmed: Confirmed,
+  signal: AbortSignal,
+  ready: () => void,
+) {
+  const quote = await previewDeployment(session, guided, signal);
+  if (!quote.funded) throw Error("FUNDS");
+  const build = guided ? guidedData : data;
+  const factory = new ContractFactory(
+    build.abi,
+    build.bytecode,
+    session.signer,
+  );
+  signal.throwIfAborted();
+  ready();
+  const result = await factory.deploy();
+  const tx = result.deploymentTransaction()!;
+  report(tx.hash);
+  const receipt = await tx.wait();
+  if (!receipt) throw Error("RECEIPT");
+  signal.throwIfAborted();
+  const address = await result.getAddress();
+  confirmed(
+    confirmLink("deploy", tx.hash, address, receipt, session.account).link,
+  );
+  return address;
+}
+async function verified(session: Session, address: string) {
+  await check(session);
+  const code = await session.provider.getCode(getAddress(address));
+  const codeHash = keccak256(code);
+  const guided = codeHash === keccak256(guidedData.deployedBytecode);
+  if (!guided && codeHash !== keccak256(data.deployedBytecode))
+    throw Error("UNKNOWN");
+  return { sale: new Contract(address, data.abi, session.signer), guided };
+}
+export async function snapshot(
+  session: Session,
+  address: string,
+): Promise<OnChain> {
+  const { sale, guided } = await verified(session, address);
+  const block = await session.provider.getBlock("latest");
+  if (!block) throw Error("RPC");
+  const at = { blockTag: block.number };
+  const [count, deadline, settled, t] = await Promise.all([
+    sale.count(at),
+    sale.deadline(at),
+    sale.settled(at),
+    sale.tickets(session.account, at),
+  ]);
+  const participants = await Promise.all(
+    Array.from({ length: Number(count) }, (_, i) => sale.seats(i, at)),
+  );
+  return {
+    guided,
+    participants,
+    deadline: Number(deadline),
+    settled,
+    joined: t.joined,
+    claimed: t.claimed,
+    timestamp: block.timestamp,
+    handles: [t.bid, t.allocation, t.refund, t.credits],
+  };
+}
+export async function write(
+  session: Session,
+  address: string,
+  action: "join" | "settle" | "claim",
+  amount: number,
+  report: (h: string) => void,
+  ready: () => void,
+  confirmed: Confirmed,
+  signal: AbortSignal,
+) {
+  const { sale } = await verified(session, address);
+  let args: string[] = [];
+  if (action === "join") {
+    if (!Number.isInteger(amount) || amount < 1 || amount > 3000)
+      throw Error("AMOUNT");
+    const { seal } = await import("./zama");
+    signal.throwIfAborted();
+    const { handle, proof } = await seal(
+      session.signer,
+      address,
+      amount,
+      signal,
+    );
+    signal.throwIfAborted();
+    args = [handle, proof];
+  }
+  // Encryption can outlast a round. Check the current block again before
+  // asking for any wallet confirmation, including a second or stale click.
+  signal.throwIfAborted();
+  const latest = await snapshot(session, address);
+  const closed =
+    latest.participants.length === 3 ||
+    (latest.deadline > 0 && latest.timestamp >= latest.deadline);
+  if (
+    (action === "join" && (closed || latest.joined || latest.settled)) ||
+    (action === "settle" && (!closed || latest.settled)) ||
+    (action === "claim" &&
+      (!latest.settled || !latest.joined || latest.claimed))
+  )
+    throw Error("ROUND_CHANGED");
+  await check(session);
+  signal.throwIfAborted();
+  ready();
+  const tx = await sale[action](...args);
+  report(tx.hash);
+  const receipt = await tx.wait();
+  if (!receipt) throw Error("RECEIPT");
+  signal.throwIfAborted();
+  confirmed(
+    confirmLink(action, tx.hash, address, receipt, session.account).link,
+  );
+}
+export async function openReceipt(
+  session: Session,
+  address: string,
+  signal: AbortSignal,
+) {
+  const state = await snapshot(session, address);
+  if (
+    !state.claimed ||
+    !state.settled ||
+    !state.joined ||
+    state.handles.some((h) => !/^0x[0-9a-f]{64}$/i.test(h) || BigInt(h) === 0n)
+  )
+    throw Error("NOT_CLAIMED");
+  const { reveal } = await import("./zama");
+  await check(session);
+  signal.throwIfAborted();
+  const result = await reveal(
+    session.signer,
+    address,
+    state.handles,
+    signal,
+    () => check(session),
+  );
+  await check(session);
+  signal.throwIfAborted();
+  return result;
+}

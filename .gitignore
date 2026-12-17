@@ -1,0 +1,11 @@
+node_modules/
+artifacts/
+cache/
+dist/
+.env*
+!.env.example
+output/
+.playwright-cli/
+fhevmTemp/
+coverage/
+*.log

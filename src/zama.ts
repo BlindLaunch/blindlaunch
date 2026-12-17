@@ -1,0 +1,58 @@
+import type { JsonRpcSigner } from "ethers";
+import { reconcileReceipt } from "./receipt.mts";
+import { session } from "./sdk";
+import type { Receipt } from "./model";
+type Hex = `0x${string}`;
+export async function seal(
+  signer: JsonRpcSigner,
+  address: string,
+  qty: number,
+  signal: AbortSignal,
+) {
+  const sdk = session(signer);
+  try {
+    const { encryptedValues, inputProof } = await sdk.encrypt(
+      {
+        contractAddress: address as Hex,
+        userAddress: signer.address as Hex,
+        values: [{ value: BigInt(qty), type: "euint32" }],
+      },
+      { signal },
+    );
+    signal.throwIfAborted();
+    if (
+      !/^0x[0-9a-f]{64}$/i.test(encryptedValues[0]) ||
+      !inputProof ||
+      inputProof === "0x"
+    )
+      throw Error("PROOF");
+    return { handle: encryptedValues[0], proof: inputProof };
+  } finally {
+    sdk.dispose();
+  }
+}
+export async function reveal(
+  signer: JsonRpcSigner,
+  address: string,
+  handles: string[],
+  signal: AbortSignal,
+  checkActive: () => Promise<void>,
+): Promise<Receipt> {
+  const sdk = session(signer);
+  try {
+    const contractAddress = address as Hex;
+    signal.throwIfAborted();
+    await sdk.permits.grantPermit([contractAddress]);
+    signal.throwIfAborted();
+    await checkActive();
+    signal.throwIfAborted();
+    const values = await sdk.decryption.decryptValues(
+      handles.map((h) => ({ encryptedValue: h as Hex, contractAddress })),
+      { signal },
+    );
+    signal.throwIfAborted();
+    return reconcileReceipt(handles.map((h) => values[h as Hex]));
+  } finally {
+    sdk.dispose();
+  }
+}

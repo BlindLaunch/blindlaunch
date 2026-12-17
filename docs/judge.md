@@ -1,0 +1,25 @@
+# BlindLaunch in 90 seconds
+
+**Would you take the last seat if you needed at least 1,100 units?**
+
+1. **Why privacy?** Look at the two sealed rounds. You request 1,800 in each. Even if someone revealed aggregate demand, you could not tell which meets your target.
+2. **Reveal examples.** In A the first bidder needs only 600. The two larger orders split 2,400. In B all three orders exceed 1,000. The last bidder gets 1,200 in A and 1,000 in B. A visible book lets them decide after learning everyone else's orders.
+3. **Check both rounds.** Two isolated read-only executions use one BSC Testnet block. Save the report and compare the two input hashes with `npm run compare`. Each successful execution covers three claims and checks permissions for twelve encrypted fields. Network time varies.
+4. **Access & gas → Run on BSC Testnet.** Inspect the permissions after bidding, settlement and claims. Look at the gas rows for A and B. In the saved example, all eight match despite different modeled fills. Fresh results show the block used. Network failure leaves the previous report labeled.
+5. **Verify FHE.** Replay one example and expand the access table. To create new proofs choose **Run encrypted check**. Fresh encryption can take several minutes.
+6. **Simulation → How it works.** Drag the three bids or try **Rounding**. Start the local simulation to check the third receipt.
+
+## Evidence and limits
+
+| Question | What to inspect |
+| --- | --- |
+| Why confidentiality? | The two-round decision above and the paired contract test in `test/sale.js` |
+| Who can decrypt? | The grant logic in `contracts/BlindLaunch.sol` and the simulated permission assertions in `contracts/test/CallProbe.sol` |
+| What can I reproduce without a wallet? | Run `npm run trace` with Node 24 after installation. The [method and limits](verification.md#access-and-gas) explain what each stage measures. |
+| Does settlement work? | Local decrypted mock receipts, two BSC read-only executions and the integer model |
+| Can I follow all participants locally? | With Chrome installed, run `npm ci` and `npm run test:browser` under Node 24. Nine local tests include a reviewer checking all eight public steps without a wallet. The SDK and wallet are simulated. |
+| How will I verify the public transactions? | Inspect the deployed address, then select **Verify transaction logs** and open the participant exports together. The checker retrieves the receipts and flags missing steps. |
+| Can I inspect an actual round? | **Testnet** accepts an address without wallet access. A persistent deployment and wallet decryption still need to be demonstrated. |
+| What is left for production? | [Verification and limitations](verification.md) |
+
+The three-minute draft shows the sample calculator, a labeled local rehearsal and read-only BSC execution. Local samples, simulated permissions and wallet-authorized decryption are separate evidence. See the [Zama track requirements](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain).

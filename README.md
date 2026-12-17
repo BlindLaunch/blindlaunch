@@ -1,0 +1,112 @@
+# BlindLaunch
+
+BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB Privacy Hackathon. A public launchpad can show how many places are taken without publishing the size of each order. The sale uses a fixed price, an encrypted per-wallet cap and private receipts.
+
+**Start with [the judge walkthrough](docs/judge.md)** or [compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Two rounds have the same demand, the same last bid and different allocations. Switch to **Access & gas** to replay both sets of encrypted inputs on BSC Testnet and see permissions at three stages, side by side with gas use. [Verification notes](docs/verification.md) explain what the tests establish.
+
+**Status – December 17, 2026**
+
+- The [bilingual application](https://blindlaunch-zama-9b67.vercel.app/) is live and can also run locally. Simulation uses two sample participants and plaintext arithmetic. No wallet required.
+- The testnet interface uses the Zama SDK and the participant's browser wallet on BNB Smart Chain Testnet, chain 97. Each deployment creates one sale.
+- The public testnet relayer produced three encrypted input proofs. A single read-only BSC testnet call executed the three joins, settlement, all three claims and checks on 12 encrypted fields. This created no persistent sale, transaction hash or decryptable receipt.
+- A persistent testnet contract and wallet-authorized decryption are still pending. Do not use real funds. NOVA and credits are internal non-transferable units. There is no real token, issuer payout or redemption.
+
+### Walkthrough by feature
+
+1. Start on **Simulation**. Open **How it works** and drag the bids. Mint shows allocation and stripes show refunds. Select **Rounding** and start a simulation with those bids. The bids 999, 3,000 and 3,000 yield 999, 1,000 and 1,000 units. One indivisible unit stays unissued. Complete the four steps and check your refund of 2,000 credits. The calculator only changes the local example.
+2. Open **Verify FHE** at `/#verify`. Select **Replay sample** to reuse three public example inputs with no wallet or encryption download. The browser checks chain 97, simulates all three bids, settles and claims for each seat. For each bid, allocation, refund and credit balance, the harness checks persistent access for the holder and the sale, rejects access by the two other seats and checks that public decryption is disabled. Open **Who can access each field?** to see the checks grouped by role. These assertions apply inside the simulation. The standard encrypted example always uses 600, 2,400 and 1,800. Calculator inputs never enter a network request.
+3. Select **Run encrypted check** to generate fresh inputs with Zama. Save the v2 JSON, then use **Open log** on another device or `npm run replay -- path/to/log.json`. Compare the input hash. The block and duration may differ. The browser accepts the simulation only if the returned runtime matches the local build.
+4. On **Testnet**, use **1 + examples** with one test wallet or **3 wallets** for a regular sale. The two public examples in a guided round are labeled and excluded from any claim about bidder privacy.
+
+## Reproduce
+
+Use Node.js 24 and npm 11. Start in this directory.
+
+~~~sh
+npm ci
+npm test
+npm run build
+npm run preview -- --port 4188
+~~~
+
+Visit http://127.0.0.1:4188/ and choose EN if needed. The preview uses the production bundle. For development use `npm run dev`. The local compiler reads the pinned solc-js package. Hardhat does not need a separate compiler download.
+
+### Run the browser rehearsal
+
+With Chrome installed, run `npm run test:browser`. It builds the app in memory and exercises a guided round and a three-account round on an isolated Hardhat network. Playwright uses mock wallet and SDK adapters. No extension, signature, public RPC or test funds are required. The test checks both the participant flow and the independent reviewer's view. See [verification](docs/verification.md) for its limits.
+
+### Try the example
+
+Use an amount of 1,800. Press **Simulate sealed bid**, **Settle round**, **Claim allocation** and **Reveal my receipt**. The sample peers request 600 and 2,400. You receive 1,200 and a 600-credit refund. You had 1,200 credits outside escrow, leaving 1,800 after the refund. Click **Run again** and try a smaller request.
+
+### Reproducing a public example
+
+After `npm ci`, use `npm run replay` to replay `fixtures/sample.json`. The bundled example was generated at block 148977312 and rerun at block 148977405. Its input hash is `0x5a6223631b5bdf0bd407ccae6ccc342a5a9e071449c5fa7e7f12d9ae934d452a`. Fresh examples are randomized.
+
+The v2 log includes three ciphertext handles, the corresponding input proofs, a disposable address label, local code hashes and run metadata. Only use these logs for public examples. Replay sends the checked inputs and local simulation code to a public BSC testnet RPC. It ignores the file's claimed outcome, time, block, code and network endpoints. Input hashes detect inconsistencies but do not authenticate the file's author. The simulation checks execution and the specified permission rules at a newly selected block. It cannot establish the original execution time, plaintext amounts, or successful decryption. A change in the testnet verifier or a contract rebuild may require fresh inputs.
+
+### Read-only checks
+
+- `npm run trace` repeats both examples using an instrumented read-only call per round. In the browser open `/#trace` and choose **Run on BSC Testnet**. Until a fresh check succeeds the page labels its data **Saved example**. The [recorded report](fixtures/trace.json) tracks the grants on each participant's current fields and measures eight steps per round. This is a comparison of two samples, with no fee prediction or general privacy guarantee.
+- `npm run compare` repeats two public experiments at one BSC testnet block. Compare the input hashes with [the sample report](docs/paired-report.json). The report records a local observation. The simulations produce no permanent state.
+- `npm run inspect:round -- 0x...` checks a deployed standard or guided sale against local runtime code and reports public participation and claims without wallet access. The same reader is available in the Testnet tab.
+- After a testnet round, choose **Save links** on each participating browser before switching accounts, changing modes or reloading. On **Testnet → Inspect a round**, look up the address and choose **Verify transaction logs**. Select the saved files together, or use `npm run verify:transactions -- first.json second.json third.json`. The review reads public receipts without connecting a wallet. A complete set includes the deployment and settlement, plus each participating wallet's bid and claim. File names here are examples.
+- `npm run verify:math` checks the integer allocation rule independently. [Read the scope](docs/verification.md) before interpreting the count of inputs.
+
+- `npm run check:testnet` reads code at the four Zama host addresses and checks both simulated deployments against their compiled runtimes, then estimates gas. Override its public RPC with BLINDLAUNCH_TEST_RPC when needed.
+- `npm run probe` uses the test relayer, synthetic numbers and a random address label. It requests three input proofs bound to deterministic simulation contracts. It runs CallProbe's constructor in eth_call. Neither script needs a private key or a signer with funds. The second check needs network access to the Zama test relayer and BSC RPC, and may take several minutes.
+- `npm run probe:guided` tests the alternate GuidedLaunch constructor, two public sample seats, one encrypted bid, settlement and a claim in a single read-only call.
+- The browser check tests the WASM encryption path. Read-only checks do not verify persistence, wallet permit signing, asynchronous coprocessor finality or successful user decryption on a deployed network. Use the manual checklist below before submitting.
+
+### With a single test wallet
+
+Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), connect to chain 97 and choose **1 + examples**. Select **Check setup** to simulate deployment and compare the estimated fee with your tBNB balance. **Deploy guided round** requests a separate wallet confirmation and deploys the distinct GuidedLaunch contract with two inert seats. Their known demands are 600 and 2,400. The clock starts at deployment and the last seat is open to anyone. Submit one encrypted bid of 1,800 within ten minutes, then settle and claim. The expected allocation is 1,200 and the refund is 600. Both synthetic addresses are empty example contracts with no claim function. Your real wallet is needed only for the third seat. Do not share the round until you have joined if you want to take that seat.
+
+### Live testnet checklist
+
+For explorer source verification use `npm run export:solidity`. It writes two Solidity Standard JSON inputs and a compiler manifest to `output/compiler/`. Select the file matching the contract you deployed. The script recompiles each input and compares creation and runtime bytes with the Hardhat artifacts before writing the manifest. It does not submit anything to an explorer. Keep the deployment address, transaction links and compiler manifest together.
+
+1. Use a fresh browser test wallet with test BNB for gas. Never enter a private key on the site or paste one into the project. Switch to **Testnet**, connect and confirm chain ID 97.
+2. Choose **3 wallets**, run **Check setup**, then select **Deploy test round**. Inspect the transaction in the wallet. Native value must be zero. Save the resulting sale URL and deployment transaction. The app recognizes the compiled runtimes of BlindLaunch and GuidedLaunch. It never sends a deployment transaction for either simulation harness.
+3. Open the same link in separate browser profiles for three distinct test wallets. Verify the address on BscScan. The app checks runtime bytecode against its own build before reading or writing a sale.
+4. Submit the three example bids within ten minutes. The public list shows wallet addresses. Only the testnet path encrypts the amount. Refresh if network state changes. A lone participant can settle after the window expires.
+5. When full, any connected account may select **Settle round**. Each bidder then chooses **Claim allocation**, then **Decrypt my receipt**. Review the one-day, contract-scoped permit in the wallet. The SDK uses in-memory storage in this app. A relayer may need time to process the latest transaction before decryption.
+6. Verify each receipt against the expected allocation. Confirm a different account cannot read it. Collect the contract address, transaction links and an approved demonstration with test values. Replace the draft evidence in the pitch before publication.
+
+## How the rule works
+
+Each bidder starts with 3,000 synthetic credits. A bid reserves up to 3,000. The UI accepts integers from 1 to 3,000. The contract caps larger encrypted inputs without branching on the amount. An encrypted zero can occupy a seat. The first eligible transaction starts a ten-minute window. There is one entry per address and no bid edits.
+
+Let x ≤ y ≤ z be the three encrypted bids sorted by magnitude, with vacant seats padded with zero. The encrypted circuit does not sort wallet identities.
+
+~~~text
+left = 3000 - min(x, 1000)
+cap  = max(floor(left / 2), left - min(y, left))
+fill = min(bid, cap)
+refund = bid - fill
+final credits = 3000 - fill
+~~~
+
+If all orders exceed the equal share, the cap is 1,000. Otherwise the smallest request is filled first. The next two share the remainder, with the second-smallest order also fully satisfied when it fits. If two large orders tie for the last indivisible unit, the unit stays unissued. There is no first-come tie break. Timing affects entry to the three seats.
+
+## Trust and disclosure
+
+| Data | Visible to |
+| --- | --- |
+| Addresses, seats, transaction timing, claim events, deadline and ciphertext handles | Public |
+| Plaintext entered in the browser | The participant and their device |
+| Encrypted bid, fill, refund and credit balance | Sale contract can compute on them. Only the participant is granted user decryption by the contract. |
+| Intermediate order statistics and allocation cap | Contract only, no public decryption requested |
+| Sample numbers in Simulation | Anyone with the application code |
+
+There is no admin allocation or reveal function. This is amount confidentiality. A user's own fill can imply information about competing bids, especially in a three-seat sale. Network providers can observe metadata. Small groups may collude. Multiple accounts can occupy multiple seats. One wallet can take a seat with a zero amount. The design assumes correct Zama infrastructure, wallet and frontend. It has not been independently audited.
+
+For production, add an eligibility policy, a larger bounded allocation design, independent review, recovery rules for service outages and real confidential payment and delivery assets. Do not advertise this prototype as an ERC-7984 sale.
+
+## Source map
+
+- `contracts/BlindLaunch.sol` holds the one-round state machine. `test/sale.js` exercises the actual sale using the FHEVM Hardhat mock.
+- `@fhevm/solidity` 0.11.1 is the FHE operation library compatible with the local Hardhat plugin. The npm alias `@fhevm/bsc` pins the official 0.14.9 package for its BSC configuration. The browser uses `@zama-fhe/sdk` 3.9.2. The legacy relayer package is a peer of the mock plugin only.
+- `src/chain.ts` handles wallet and contract checks. `src/zama.ts` handles the encrypted input and the user permit. `src/allocation.mts` is the plaintext reference. Tests cover all 3,000 third bids with fixed peers and 12,167 ordered triples near rounding boundaries. `src/useSale.ts` separates their state.
+
+See the [competition brief](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), [Zama Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain) and [SDK chain configuration](https://docs.zama.org/protocol/sdk/guides/configuration).
