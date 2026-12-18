@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runComparison } from "../src/paired.mts";
-import { checkPair, checkRound, parseRun } from "../src/replay.mts";
+import { checkPair, checkRound, parseRun, inspectRun } from "../src/replay.mts";
 import fixture from "../fixtures/sample.json" with { type: "json" };
 import probe from "../artifacts/contracts/test/CallProbe.sol/CallProbe.json" with { type: "json" };
 
@@ -59,6 +59,7 @@ test("uses backup RPC after a transport failure, checks network and pins call to
     "eth_chainId",
     "eth_getBlockByNumber",
     "eth_call",
+    "eth_getBlockByNumber",
   ]);
   assert.equal(log.block, 100);
   assert.equal(log.blockHash, block.hash);
@@ -127,4 +128,32 @@ test("paired examples are distinct, reuse one block and must both pass", async (
   mismatch = false;
   changed = true;
   await assert.rejects(runComparison(signal), /REORG/);
+});
+test("local inspection keeps only verified replay inputs without network access", (t) => {
+  const spy = t.mock.method(globalThis, "fetch", () => {
+    throw Error("unexpected network");
+  });
+  const checked = inspectRun(
+    JSON.stringify({
+      ...fixture,
+      block: 9876,
+      mode: "fake",
+      rpc: "https://invalid.example",
+    }),
+  );
+  assert.deepEqual(checked, { inputs: parse(), inputHash: fixture.inputHash });
+  assert.equal(spy.mock.callCount(), 0);
+});
+test("single replays recheck the block hash and reject a changed snapshot", async (t) => {
+  const confirmed = [];
+  t.mock.method(globalThis, "fetch", async (_, opts) => {
+    const { method, params } = JSON.parse(opts.body);
+    if (method === "eth_chainId") return respond("0x61");
+    if (method === "eth_call") return respond(probe.deployedBytecode);
+    if (params[0] === "latest") return respond(block);
+    confirmed.push(params[0]);
+    return respond({ ...block, hash: "0x" + "52".repeat(32) });
+  });
+  await assert.rejects(replay(), /REORG/);
+  assert.deepEqual(confirmed, [block.number, block.number]);
 });

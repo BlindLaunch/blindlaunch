@@ -1,9 +1,14 @@
 // Only the in-memory test build resolves ./sdk to this module.
 // The fake permit does not request a wallet signature.
+import { VoidSigner } from "ethers";
+
 export function session(signer) {
   let scope;
   return {
     encrypt: async ({ contractAddress, userAddress, values }) => {
+      if (signer instanceof VoidSigner && window.probeSeal) {
+        return window.probeSeal(Number(values[0].value));
+      }
       if (userAddress !== signer.address) throw Error("test account changed");
       await window.testPause?.("encrypt");
       return window.localSeal(contractAddress, Number(values[0].value));

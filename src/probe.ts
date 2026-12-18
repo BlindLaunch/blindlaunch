@@ -8,19 +8,23 @@ import {
 import {
   availableRPC,
   checkRound,
-  fixtures,
+  type CheckedInput,
   parseRun,
   type Run,
 } from "./replay.mts";
 
+import { pair } from "./fillRange.mts";
+import { records } from "./paired.mts";
+
 export type Progress = { stage: number; handles: string[] };
 export type ProbeLog = Run;
-export type Source = "sample" | File;
+export type Sample = "A" | "B";
+export type Source = { sample: Sample; fresh: boolean } | { log: CheckedInput };
 
 export async function runProbe(
   emit: (progress: Progress) => void,
   signal: AbortSignal,
-  source?: Source,
+  source: Source,
 ) {
   const start = performance.now();
   const handles: string[] = [],
@@ -30,13 +34,11 @@ export async function runProbe(
     emit({ stage, handles: [...handles] });
   }
   update(0);
-  if (source) {
-    if (source !== "sample" && source.size > 96 * 1024) throw Error("BAD_FILE");
-    const inputs = parseRun(
-      source === "sample"
-        ? JSON.stringify((await import("./standardSample.mts")).default)
-        : await source.text(),
-    );
+  if ("log" in source || !source.fresh) {
+    const inputs =
+      "log" in source
+        ? source.log.inputs
+        : parseRun(JSON.stringify(records[source.sample]));
     handles.push(...inputs.handles);
     update(1);
     const result = await checkRound(inputs, "replay", start, signal, () =>
@@ -59,7 +61,7 @@ export async function runProbe(
   });
   const sdk = session(new VoidSigner(from, provider));
   try {
-    for (const value of fixtures) {
+    for (const value of pair[source.sample === "A" ? 0 : 1]) {
       update(1);
       const { encryptedValues, inputProof } = await sdk.encrypt(
         {

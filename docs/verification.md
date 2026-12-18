@@ -22,6 +22,12 @@ Install with Node 24 and `npm ci`. Run commands from the source root.
 
 The included comparison record was generated at BSC Testnet block 148986181. A later replay selects a new block. The record is an editable diagnostic, not a transaction receipt. Public RPCs see request metadata. The site and CLI assume their responses are honest.
 
+## One round at a time
+
+**Verify FHE** opens sample A at `/#verify` or sample B at `/#verify-b`. The three numbers on each button describe the published example. A successful call checks the harness runtime and access conditions. It cannot establish which plaintexts produced the encrypted inputs.
+
+**Open log locally** reads a single v2 run log up to 96 KiB, validates its structure, chain, contract versions and input hash, and keeps just the caller address, handles, proofs and hash. This check does not authenticate the file's author or outcome. **Replay imported log** sends the inputs and locally built code to a public BSC Testnet node. The verifier checks the block hash again after the simulation. A change invalidates that attempt. After a retry fails, the earlier report remains available under **Last successful check**. The two-round summary and access traces have different formats.
+
 ## Access and gas
 
 Open **Access & gas** or run `npm run trace` after `npm ci`. A fresh run sends two isolated creation calls at a shared BSC Testnet block. The reporter checks the chain ID and rereads the block hash. The saved example at block 148993252 is a local observation. A reported block identifies the state used for the call. The explorer has no transaction to replay.

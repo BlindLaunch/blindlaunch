@@ -74,16 +74,20 @@ function App() {
     (w, name) => s.run("connect", w, name),
     t,
   );
-  type Page = "simulation" | "verify" | "testnet" | "compare" | "trace";
+  type Page =
+    "simulation" | "verify" | "verify-b" | "testnet" | "compare" | "trace";
   const [page, setPage] = useState<Page>(() => {
     if (s.live) return "testnet";
     const hash = location.hash.slice(1);
-    return hash === "verify" || hash === "compare" || hash === "trace"
+    return hash === "verify" ||
+      hash === "verify-b" ||
+      hash === "compare" ||
+      hash === "trace"
       ? hash
       : "simulation";
   });
   const compare = page === "compare";
-  const verify = page === "verify";
+  const verify = page === "verify" || page === "verify-b";
   const trace = page === "trace";
   const lab = verify || compare || trace;
   function choose(mode: Page) {
@@ -95,6 +99,7 @@ function App() {
       location.pathname +
         location.search +
         (mode === "verify" ||
+        mode === "verify-b" ||
         mode === "compare" ||
         mode === "trace" ||
         (mode === "testnet" && !s.addr)
@@ -350,8 +355,10 @@ function App() {
             <button
               className={verify ? "selected" : ""}
               disabled={!!s.busy}
-              aria-pressed={page === "verify"}
-              onClick={() => choose("verify")}
+              aria-pressed={verify}
+              onClick={() => {
+                if (!verify) choose(demoRound === "B" ? "verify-b" : "verify");
+              }}
             >
               <Fingerprint />
               <span>{t("Verify FHE", "加密实测")}</span>
@@ -389,7 +396,16 @@ function App() {
                     )}
           </span>
         </div>
-        <Verifier t={t} visible={verify} />
+        <Verifier
+          t={t}
+          visible={verify}
+          sample={page === "verify-b" ? "B" : "A"}
+          select={(sample) => choose(sample === "A" ? "verify" : "verify-b")}
+          receipt={!!receipt && !s.live}
+          showDemo={() => goTop("simulation")}
+          showTrace={() => goTop("trace")}
+          showPair={() => goTop("compare")}
+        />
         <Comparison
           t={t}
           visible={compare}
@@ -742,17 +758,20 @@ function App() {
                     <button
                       className="verify-next"
                       onClick={() =>
-                        goTop(demoRound === "A" ? "verify" : "compare")
+                        goTop(
+                          demoRound === "A"
+                            ? "verify"
+                            : demoRound === "B"
+                              ? "verify-b"
+                              : "compare",
+                        )
                       }
                     >
-                      {demoRound === "A" ? <Fingerprint /> : <Columns2 />}
+                      {demoRound ? <Fingerprint /> : <Columns2 />}
                       {demoRound === "A"
                         ? t("Check encrypted sample A", "复核 A 轮加密样例")
                         : demoRound === "B"
-                          ? t(
-                              "Compare A and B with encrypted examples",
-                              "对照并复核 A、B 加密样例",
-                            )
+                          ? t("Check encrypted sample B", "复核 B 轮加密样例")
                           : t(
                               "Explore the two standard examples",
                               "查看两组标准样例",

@@ -45,7 +45,11 @@ function encode(inputs: Inputs) {
   const data = concat([probe.bytecode, params]);
   return { data, inputHash: keccak256(concat([from, data])) };
 }
+export type CheckedInput = { inputs: Inputs; inputHash: string };
 export function parseRun(text: string): Inputs {
+  return inspectRun(text).inputs;
+}
+export function inspectRun(text: string): CheckedInput {
   if (text.length > sizeLimit) throw Error("BAD_FILE");
   let record;
   try {
@@ -71,7 +75,7 @@ export function parseRun(text: string): Inputs {
   } catch {
     throw Error("BAD_FILE");
   }
-  return inputs;
+  return { inputs, inputHash };
 }
 type Method =
   | "eth_chainId"
@@ -200,29 +204,30 @@ export async function checkRound(
   onConnected?: () => void,
 ): Promise<Run> {
   const { tx, inputHash } = prepare(inputs);
-  return atBlock(
+  const snapshot = await atBlock(
     signal,
     async (reader) => {
       if ((await reader.call(tx)) !== probe.deployedBytecode)
         throw Error("RUNTIME");
-      return {
-        schema,
-        chainId: 97 as const,
-        mode,
-        block: reader.block,
-        blockHash: reader.blockHash,
-        recordedAt: new Date().toISOString(),
-        elapsedSeconds: Math.round((performance.now() - start) / 100) / 10,
-        from: tx.from,
-        handles: inputs.handles,
-        proofs: inputs.proofs,
-        inputHash,
-        probeRuntimeHash: runtime,
-        saleRuntimeHash: saleRuntime,
-      };
+      return { block: reader.block, blockHash: reader.blockHash };
     },
     onConnected,
+    true,
   );
+  return {
+    schema,
+    chainId: 97,
+    mode,
+    ...snapshot,
+    recordedAt: new Date().toISOString(),
+    elapsedSeconds: Math.round((performance.now() - start) / 100) / 10,
+    from: tx.from,
+    handles: inputs.handles,
+    proofs: inputs.proofs,
+    inputHash,
+    probeRuntimeHash: runtime,
+    saleRuntimeHash: saleRuntime,
+  };
 }
 
 export async function checkPair(a: Inputs, b: Inputs, signal: AbortSignal) {

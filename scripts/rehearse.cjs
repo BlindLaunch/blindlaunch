@@ -449,6 +449,18 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await click(c, "Run again");
     assert.match(await revealExample(c), /1,000 \+ 800 = 1,800/);
     await page.locator(".verify-next").click();
+    assert.match(page.url(), /#verify-b$/);
+    assert.match(
+      await page.locator(".verification .primary").innerText(),
+      /Replay sample B/,
+    );
+    await page.locator(".probe-links button").first().click();
+    assert.match(
+      await page.locator(".reconciled").innerText(),
+      /1,000 \+ 800 = 1,800/,
+    );
+    await page.locator(".verify-next").click();
+    await page.locator(".probe-links button").nth(1).click();
     assert.match(page.url(), /#compare$/);
     assert.equal(await count.innerText(), "800 / 2,999");
     await page.locator(".book-decision button").first().click();
@@ -510,6 +522,201 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(await slider.inputValue(), "800");
     assert.equal(c.requests, 0);
     assert.equal(c.writes, 0);
+  });
+
+  async function verifyNetwork(page) {
+    const probe = require("../artifacts/contracts/test/CallProbe.sol/CallProbe.json");
+    const network = { mode: "normal", methods: [], calls: [] };
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { method, params, id } = route.request().postDataJSON();
+      network.methods.push(method);
+      if (network.mode === "offline") return route.abort();
+      if (network.mode === "slow") {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        return route.abort();
+      }
+      assert.ok(
+        ["eth_chainId", "eth_getBlockByNumber", "eth_call"].includes(method),
+      );
+      if (method === "eth_call") {
+        assert.equal(params[1], "0x64");
+        network.calls.push(params[0]);
+      }
+      const replaced = network.mode === "reorg" && params[0] === "0x64";
+      const result =
+        method === "eth_chainId"
+          ? "0x61"
+          : method === "eth_getBlockByNumber"
+            ? { number: "0x64", hash: "0x" + (replaced ? "b" : "a").repeat(64) }
+            : probe.deployedBytecode;
+      return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    });
+    return network;
+  }
+
+  it("replays the selected sample, confirms the block and keeps a failed rerun distinct", async () => {
+    const c = await client(0, origin + "/#verify-b", true);
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 760 });
+    const net = await verifyNetwork(page);
+    const run = page.locator(".verification .primary");
+    assert.match(await run.innerText(), /Replay sample B/i);
+    assert.ok(
+      (await page.locator(".probe-rows").innerText()).includes("1,400"),
+    );
+    assert.deepEqual(net.methods, []);
+    await run.click();
+    const ok = page.locator(".log-result");
+    await ok.waitFor();
+    assert.equal(
+      await ok.locator("code").getAttribute("title"),
+      require("../fixtures/comparison.json").inputHash,
+    );
+    assert.deepEqual(net.methods, [
+      "eth_chainId",
+      "eth_getBlockByNumber",
+      "eth_call",
+      "eth_getBlockByNumber",
+    ]);
+    await ok.locator("summary").click();
+    assert.equal(await ok.locator("tbody tr").count(), 4);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.locator(".probe-samples button").first().click();
+    assert.match(page.url(), /#verify$/);
+    assert.equal(await ok.count(), 0);
+    assert.match(await page.locator(".prior-check").innerText(), /Sample B/);
+    await run.click();
+    await ok.waitFor();
+    assert.notEqual(net.calls[1].data, net.calls[0].data);
+    assert.equal(
+      await ok.locator("code").getAttribute("title"),
+      require("../fixtures/sample.json").inputHash,
+    );
+    net.mode = "reorg";
+    await run.click();
+    await page.locator(".run-error").waitFor();
+    assert.match(
+      await page.locator(".run-error").innerText(),
+      /block changed/i,
+    );
+    assert.equal(await ok.count(), 0);
+    assert.match(await page.locator(".prior-check").innerText(), /Sample A/);
+    const link = page.locator(".prior-check a[download]");
+    const json = JSON.parse(
+      decodeURIComponent((await link.getAttribute("href")).split(",")[1]),
+    );
+    assert.match(await link.getAttribute("download"), /BSC-A-100-/);
+    assert.equal(json.inputHash, require("../fixtures/sample.json").inputHash);
+    assert.equal(json.block, 100);
+    net.mode = "offline";
+    await run.click();
+    await page
+      .locator(".run-error")
+      .filter({ hasText: "unavailable" })
+      .waitFor();
+    await page.locator(".saved-trace").click();
+    assert.match(
+      await page.locator(".trace-source").innerText(),
+      /Saved example/,
+    );
+    assert.equal(c.requests, 0);
+  });
+
+  it("uses the selected public bids in fresh encryption and never requests a wallet", async () => {
+    const c = await client(0, origin + "/#verify", true);
+    const { page } = c;
+    const net = await verifyNetwork(page);
+    const values = [];
+    // Synthetic handles only. The RPC adapter checks the flow, not proof validity.
+    await page.exposeFunction("probeSeal", (value) => {
+      values.push(value);
+      return {
+        encryptedValues: ["0x" + values.length.toString(16).padStart(64, "0")],
+        inputProof: "0x1234",
+      };
+    });
+    for (const button of await page.locator(".probe-samples button").all()) {
+      await button.click();
+      await page.locator(".replay-actions button").first().click();
+      await page.locator(".log-result").waitFor();
+      assert.match(
+        await page.locator(".log-result").innerText(),
+        /Simulation passed/i,
+      );
+    }
+    assert.deepEqual(values, [600, 2400, 1800, 1400, 1600, 1800]);
+    assert.equal(net.calls.length, 2);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("inspects uploaded logs locally and sends only validated inputs on explicit replay", async () => {
+    const c = await client(0, origin + "/#verify", true);
+    const { page } = c;
+    const net = await verifyNetwork(page);
+    const fixture = require("../fixtures/comparison.json");
+    const upload = async (record) =>
+      page.locator(".verification input[type=file]").setInputFiles({
+        name: "example.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(record)),
+      });
+    await upload({ ...fixture, inputHash: "bad" });
+    await page.locator(".run-error").waitFor();
+    assert.equal(await page.locator(".file-summary").count(), 0);
+    await upload({
+      ...fixture,
+      block: 9876,
+      rpc: "https://invalid.example",
+      sale: "not a contract",
+    });
+    await page.locator(".file-summary").waitFor();
+    assert.equal(
+      await page.locator(".file-summary code").innerText(),
+      fixture.inputHash,
+    );
+    assert.equal(await page.locator(".probe-rows b,.log-result").count(), 0);
+    assert.equal(net.methods.length, 0);
+    await page.locator(".verification .primary").click();
+    await page.locator(".log-result").waitFor();
+    assert.equal(
+      await page.locator(".log-result code").getAttribute("title"),
+      fixture.inputHash,
+    );
+    assert.match(await page.locator(".log-result").innerText(), /#100/);
+    assert.equal(net.calls.length, 1);
+    assert.equal(net.calls[0].from.toLowerCase(), fixture.from.toLowerCase());
+    await page.locator(".file-summary button").click();
+    assert.equal(await page.locator(".log-result,.file-summary").count(), 0);
+    assert.match(
+      await page.locator(".prior-check").innerText(),
+      /Imported log/,
+    );
+    assert.equal(c.requests, 0);
+  });
+
+  it("cancels verification on leaving and does not accept a delayed response", async () => {
+    const c = await client(0, origin + "/#verify", true);
+    const { page } = c;
+    const net = await verifyNetwork(page);
+    net.mode = "slow";
+    const first = page.waitForRequest("https://*.bnbchain.org/**");
+    await page.locator(".verification .primary").click();
+    await first;
+    await page.locator(".probe-links button").first().click();
+    await page.locator(".instant").waitFor();
+    await page.locator(".modes button").nth(3).click();
+    await page.waitForTimeout(450);
+    assert.deepEqual(net.methods, ["eth_chainId"]);
+    assert.equal(
+      await page.locator(".run-error,.log-result,.cancel").count(),
+      0,
+    );
+    assert.equal(c.requests, 0);
   });
 
   it("keeps local edits out of paired RPC calls and labels earlier results after a failure", async () => {
