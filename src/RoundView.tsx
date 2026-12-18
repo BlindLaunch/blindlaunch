@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Clock3,
   EyeOff,
+  X,
+  CircleCheck,
   Wallet,
   FileCheck2,
   LockKeyhole,
@@ -112,7 +114,103 @@ export function Progress({ labels, step }: { labels: string[]; step: number }) {
   );
 }
 
+export function BidProgress({ s, t }: Props) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = setInterval(
+      () => setElapsed(Math.floor((performance.now() - start) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  const steps = [
+    ["preflight", t("Check open seats", "检查剩余席位")],
+    ["encrypt", t("Encrypt bid with Zama", "用 Zama 加密认购额")],
+    ["recheck", t("Recheck round and account", "复核轮次与账号")],
+    ["wallet", t("Confirm in wallet", "在钱包中确认")],
+  ];
+  const current = steps.findIndex(([phase]) => phase === s.bidPhase);
+  const handoff = s.bidPhase === "wallet";
+  const hint = handoff
+    ? t(
+        "The transfer value should be 0 tBNB. You pay gas only. Reject the request in your wallet to stop.",
+        "请核对转账金额为 0 tBNB，仅支付 Gas。如需取消，请在钱包中拒绝。",
+      )
+    : s.bidPhase === "encrypt"
+      ? t(
+          "Encryption can take a few minutes. Seats stay open to others. No transaction sent.",
+          "加密可能需要几分钟，期间其他人仍可认购。尚未发送交易。",
+        )
+      : s.bidPhase === "recheck"
+        ? t(
+            "Checking that the seat is still open before asking your wallet.",
+            "正在确认席位仍然开放，检查完成后才会请求钱包确认。",
+          )
+        : t(
+            "Checking the contract and deadline before encryption. No transaction sent.",
+            "正在核对合约与截止时间。尚未发送交易。",
+          );
+  return (
+    <div className="bid-progress" data-phase={s.bidPhase}>
+      <div className="bid-status">
+        <span>
+          {handoff
+            ? t("Waiting for wallet", "等待钱包确认")
+            : t("Preparing your bid", "正在准备认购")}
+        </span>
+        <time dateTime={"PT" + elapsed + "S"}>
+          <span>{t("Elapsed", "已用")}</span>
+          {String(Math.floor(elapsed / 60)).padStart(2, "0")}:
+          {String(elapsed % 60).padStart(2, "0")}
+        </time>
+      </div>
+      <ol aria-label={t("Submission steps", "提交步骤")}>
+        {steps.map(([phase, title], index) => (
+          <li
+            key={phase}
+            className={index < current ? "complete" : ""}
+            aria-current={index === current ? "step" : undefined}
+          >
+            {index < current ? (
+              <CircleCheck />
+            ) : index === current ? (
+              <RefreshCw className="spin" />
+            ) : (
+              <i>{index + 1}</i>
+            )}
+            {title}
+          </li>
+        ))}
+      </ol>
+      <p role="status">{hint}</p>
+      {handoff ? (
+        <div className="wallet-handoff">
+          <Wallet />
+          {t("Review the request in your wallet", "请在钱包中核对交易请求")}
+        </div>
+      ) : (
+        <button className="cancel-bid" type="button" onClick={s.cancelBid}>
+          <X />
+          {t("Cancel preparation", "取消准备")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function RoundHint({ s, t }: Props) {
+  if (s.bidPhase) return null;
+  if (s.cancelledBid && s.action === "join" && !s.stale)
+    return (
+      <div role="status" className="round-hint bid-stopped">
+        <CircleCheck />
+        {t(
+          "Cancelled. No transaction sent. You can edit your bid.",
+          "已取消，未发送交易。你可以继续修改认购额。",
+        )}
+      </div>
+    );
   if (!s.chain || s.tx || s.stale || s.action === "finished") return null;
   if (s.receipt)
     return (
@@ -141,6 +239,20 @@ export function RoundHint({ s, t }: Props) {
         {t(
           "Auto-refresh every 12 seconds · no signature",
           "每 12 秒自动刷新 · 无需签名",
+        )}
+      </div>
+    );
+  if (
+    s.action === "join" &&
+    s.chain.deadline &&
+    s.chain.deadline - s.chain.timestamp <= 90
+  )
+    return (
+      <div role="status" className="round-hint bid-urgent">
+        <Clock3 />
+        {t(
+          "Bidding ends soon. Encryption may take longer than the time left.",
+          "认购即将截止，加密可能来不及完成。",
         )}
       </div>
     );

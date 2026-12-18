@@ -60,6 +60,12 @@ The measured calls include helper overhead and benefit from state already access
 
 The report binds each call to the current sale runtime and a digest of the exact ABI-encoded handles and proofs. The decoder also checks the version, canonical encoding, stage counts and positive bounded gas readings. The two input hashes refer to the original replay format. The separate call hashes bind the caller label and trace creation data. Tests compare the saved hashes with the current artifacts. No report is signed. Results depend on the RPC and should be reproduced independently.
 
+## Preparing a testnet bid
+
+On **Encrypt & submit**, the app checks the contract and available seats before encrypting. While the proof is being prepared it requests another snapshot after 12 seconds or sooner near the deadline. The progress panel shows elapsed time. Only the contract state and block timestamp decide whether bidding has closed. A final check repeats the round and account checks before requesting wallet confirmation. A seat can still fill while the wallet is open.
+
+**Cancel preparation** stops the submission before wallet handoff. The form keeps the amount for editing in the current page. A delayed proof cannot submit a cancelled bid. After handoff, reject the request in the wallet if needed. If you already approved it, check the transaction status before retrying.
+
 ## Rehearse the browser flow
 
 With Chrome installed, run `npm run test:browser`. This launches fresh browser contexts, builds the app in memory and directs the app's requests to the local Hardhat network. The test adapter reports chain 97 to the UI while the EVM runs on 31337. It replaces the SDK adapter for this build only. The sale contract, app screens, journal parser and receipt checks use project code. The wallet, FHE operations and permit approval are simulated. The test rejects unexpected browser network requests. The local hashes and addresses in the rehearsal images have no public testnet meaning.

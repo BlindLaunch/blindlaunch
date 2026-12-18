@@ -464,3 +464,135 @@
     font-size: 11px;
   }
 }
+.bid-progress {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 14px;
+  margin-top: 18px;
+}
+.bid-status,
+.bid-status time,
+.bid-progress li,
+.wallet-handoff {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bid-status {
+  justify-content: space-between;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+.bid-status time {
+  font: 550 14px var(--number);
+  font-variant-numeric: tabular-nums;
+  color: #afc1d1;
+}
+.bid-progress svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.bid-status time span {
+  font:
+    500 12px "Manrope Variable",
+    sans-serif;
+}
+.bid-status time {
+  gap: 5px;
+  white-space: nowrap;
+}
+.round-hint.bid-urgent,
+.bid-urgent svg {
+  color: #ffd68c;
+}
+.bid-progress ol {
+  display: grid;
+  list-style: none;
+  border: 1px solid #283641;
+  background: #0c131a;
+  border-radius: 12px;
+  padding: 5px;
+  margin: 0;
+}
+.bid-progress li {
+  min-height: 35px;
+  padding: 7px 11px;
+  font-size: 13px;
+  gap: 10px;
+  color: #96a8ba;
+  font-weight: 550;
+}
+.bid-progress i {
+  display: grid;
+  place-items: center;
+  font: 500 11px var(--number);
+  border: 1px solid #41505d;
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+}
+.bid-progress li.complete {
+  color: #c6d6e0;
+}
+.bid-progress li.complete svg,
+.bid-stopped {
+  color: var(--mint);
+}
+.bid-progress li[aria-current] {
+  color: var(--mint);
+  font-weight: 660;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #15392f, #122428);
+}
+.bid-progress p {
+  margin: 0;
+  font-size: 13px;
+  color: #b7c5d1;
+  line-height: 1.6;
+}
+.cancel-bid {
+  margin-top: auto;
+  min-height: 45px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 650;
+  border: 1px solid #33434f;
+  border-radius: 11px;
+}
+.cancel-bid {
+  background: #18222c;
+  color: #edf4f9;
+}
+.cancel-bid:hover {
+  border-color: #7f9faf;
+}
+.wallet-handoff {
+  margin-top: auto;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+  color: var(--mint);
+  font-size: 13px;
+  justify-content: center;
+  line-height: 1.5;
+}
+@media (max-width: 580px) {
+  .bid-progress {
+    margin-top: 14px;
+    gap: 10px;
+  }
+  .bid-progress p,
+  .bid-progress li {
+    font-size: 12px;
+  }
+  .bid-progress li {
+    padding: 6px 9px;
+    min-height: 32px;
+  }
+  .bid-status,
+  .bid-status time {
+    font-size: 13px;
+  }
+}

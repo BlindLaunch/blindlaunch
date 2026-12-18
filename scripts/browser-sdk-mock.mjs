@@ -11,7 +11,12 @@ export function session(signer) {
       }
       if (userAddress !== signer.address) throw Error("test account changed");
       await window.testPause?.("encrypt");
-      return window.localSeal(contractAddress, Number(values[0].value));
+      const data = await window.localSeal(
+        contractAddress,
+        Number(values[0].value),
+      );
+      window.returnedProofs = (window.returnedProofs ?? 0) + 1;
+      return data;
     },
     permits: {
       grantPermit: async ([address]) => {

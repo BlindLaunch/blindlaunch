@@ -12,6 +12,11 @@ import { ensureTestnet } from "./testnet.mts";
 import data from "./saleBuild.mts";
 import guidedData from "./guidedBuild.mts";
 import type { OnChain } from "./model";
+import {
+  prepareBid,
+  requireOpenRound,
+  type BidUpdate,
+} from "./bidPreparation.mts";
 import { confirmLink } from "./journal.mts";
 import type { Action, RecordLink } from "./journal.mts";
 import type { TabRound } from "./tabRound";
@@ -216,7 +221,12 @@ export async function snapshot(
   session: Session,
   address: string,
 ): Promise<OnChain> {
-  const { sale, guided } = await verified(session, address);
+  return readState(session, await verified(session, address));
+}
+async function readState(
+  session: Session,
+  { sale, guided }: Awaited<ReturnType<typeof verified>>,
+): Promise<OnChain> {
   const block = await session.provider.getBlock("latest");
   if (!block) throw Error("RPC");
   const at = { blockTag: block.number };
@@ -250,33 +260,40 @@ export async function write(
   ready: () => void,
   confirmed: Confirmed,
   signal: AbortSignal,
+  minimumBlock: number,
+  update: BidUpdate,
 ) {
-  const { sale } = await verified(session, address);
-  signal.throwIfAborted();
   let args: string[] = [];
   if (action === "join") {
     if (!Number.isInteger(amount) || amount < 1 || amount > 3000)
       throw Error("AMOUNT");
-    const { seal } = await import("./zama");
-    signal.throwIfAborted();
-    const { handle, proof } = await seal(
-      session.signer,
-      address,
-      amount,
+    const result = await prepareBid(
+      () => snapshot(session, address),
+      async (work) => {
+        const { seal } = await import("./zama");
+        work.throwIfAborted();
+        return seal(session.signer, address, amount, work);
+      },
+      minimumBlock,
+      update,
       signal,
     );
-    signal.throwIfAborted();
-    args = [handle, proof];
+    minimumBlock = result.minimumBlock;
+    args = [result.proof.handle, result.proof.proof];
   }
-  // Encryption can outlast a round. Check the current block again before
-  // asking for any wallet confirmation, including a second or stale click.
+  // A completed proof does not reserve a seat. Recheck code, state and account
+  // after encryption and before handing the request to the wallet.
   signal.throwIfAborted();
-  const latest = await snapshot(session, address);
+  const round = await verified(session, address);
+  signal.throwIfAborted();
+  const latest = await readState(session, round);
+  signal.throwIfAborted();
+  if (latest.block < minimumBlock) throw Error("BEHIND");
+  if (action === "join") requireOpenRound(latest, minimumBlock);
   const closed =
     latest.participants.length === 3 ||
     (latest.deadline > 0 && latest.timestamp >= latest.deadline);
   if (
-    (action === "join" && (closed || latest.joined || latest.settled)) ||
     (action === "settle" && (!closed || latest.settled)) ||
     (action === "claim" &&
       (!latest.settled || !latest.joined || latest.claimed))
@@ -285,7 +302,7 @@ export async function write(
   await check(session);
   signal.throwIfAborted();
   ready();
-  const tx = await sale[action](...args);
+  const tx = await round.sale[action](...args);
   await waitForConfirmation(
     session,
     tx,

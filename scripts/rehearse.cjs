@@ -130,7 +130,14 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const page = await context.newPage();
     page.setDefaultTimeout(14000);
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 150)));
-    const state = { page, index, writes: 0, decryptions: 0, requests: 0 };
+    const state = {
+      page,
+      index,
+      writes: 0,
+      decryptions: 0,
+      requests: 0,
+      seals: 0,
+    };
     clients.push(state);
     const user = () => users[state.index];
     await page.exposeFunction(
@@ -171,6 +178,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       },
     );
     await page.exposeFunction("localSeal", async (address, amount) => {
+      state.seals++;
       const encrypted = await fhevm
         .createEncryptedInput(address, user().address)
         .add32(amount)
@@ -201,6 +209,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         on: (name, fn) => (listeners[name] ??= new Set()).add(fn),
         removeListener: (name, fn) => listeners[name]?.delete(fn),
         request: async (params) => {
+          if (params.method === "eth_sendTransaction")
+            await window.testPause("wallet");
+          if (params.method === "eth_getBlockByNumber" && window.returnedProofs)
+            await window.testPause("recheck");
           if (window.cancelOnce && params.method === "eth_sendTransaction") {
             window.cancelOnce = false;
             throw Object.assign(Error("user rejected"), { code: 4001 });
@@ -1032,6 +1044,173 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     wrong.transactions[1].action = "claim";
     await assert.rejects(review([JSON.stringify(wrong)]), /EVENT/);
   });
+  it("cancels a bid locally, ignores a delayed proof, and hands off only the replacement bid", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, true);
+    await page.locator("#amount").fill("1327");
+    const saved = await journal(c);
+    await pause(c, "encrypt", "Encrypt & submit");
+    const progress = page.locator(".bid-progress");
+    await progress
+      .locator('li[aria-current="step"]')
+      .filter({ hasText: "Encrypt bid" })
+      .waitFor();
+    assert.equal(await page.locator("#amount").count(), 0);
+    assert.doesNotMatch(await page.locator(".bid").innerText(), /1,?327/);
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await page.locator(".lang").click();
+    await page.locator(".cancel-bid").filter({ hasText: "取消准备" }).waitFor();
+    await page.locator(".lang").click();
+    await page.evaluate(() => {
+      window.lateProof = window.resumeStep;
+    });
+    await page.locator(".cancel-bid").click();
+    await page.locator(".bid-stopped").waitFor();
+    assert.equal(await page.locator("#amount").inputValue(), "1327");
+    assert.equal(await journal(c), saved);
+    assert.equal(c.writes, 1);
+    await page.locator("#amount").fill("900");
+    assert.equal(await page.locator(".bid-stopped").count(), 0);
+    await pause(c, "wallet", "Encrypt & submit");
+    await page.locator(".wallet-handoff").waitFor();
+    assert.equal(await page.locator(".cancel-bid,.bid .primary").count(), 0);
+    await page.evaluate(() => window.lateProof());
+    await page.waitForFunction(() => window.returnedProofs === 2);
+    assert.equal(c.writes, 1);
+    assert.equal(await progress.getAttribute("data-phase"), "wallet");
+    await page.evaluate(() => {
+      window.pauseAt = "";
+      window.resumeStep();
+    });
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Settle round" })
+      .waitFor();
+    assert.equal(c.writes, 2);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await receipt(c, "900", "0");
+    assert.equal(c.writes, 4);
+  });
+
+  it("stops preparing when another account fills the last seat", async () => {
+    const a = await client(0);
+    const url = await deploy(a, true);
+    const b = await client(1, url);
+    await a.page.clock.install();
+    await pause(a, "encrypt", "Encrypt & submit");
+    await bid(b, 910);
+    await a.page.clock.fastForward(13000);
+    await a.page.getByText(/Round state changed/).waitFor();
+    await a.page.getByText(/You did not bid/).waitFor();
+    await a.page.evaluate(() => window.resumeStep());
+    await a.page.waitForFunction(() => window.returnedProofs === 1);
+    assert.equal(a.writes, 1);
+    assert.equal(b.writes, 1);
+    assert.equal(JSON.parse(await journal(a)).transactions.length, 1);
+  });
+
+  it("warns about a short window and keeps the bid editable after an offline check", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, true);
+    await network.provider.send("evm_increaseTime", [540]);
+    await network.provider.send("evm_mine");
+    await page.locator(".block-status button").click();
+    await page.locator(".bid-urgent").waitFor();
+    await page.locator("#amount").fill("1053");
+    c.blockOffline = true;
+    await click(c, "Encrypt & submit");
+    await page.getByText(/Bid preparation stopped/).waitFor();
+    assert.equal(await page.locator("#amount").inputValue(), "1053");
+    assert.equal(c.seals, 0);
+    assert.equal(c.writes, 1);
+    c.blockOffline = false;
+    await click(c, "Encrypt & submit");
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Settle round" })
+      .waitFor();
+    assert.equal(c.writes, 2);
+  });
+
+  it("rejects a closed round before asking for any encrypted input", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    await network.provider.send("evm_increaseTime", [601]);
+    await network.provider.send("evm_mine");
+    await click(c, "Encrypt & submit");
+    await c.page.getByText(/Round state changed/).waitFor();
+    await c.page.getByText(/You did not bid/).waitFor();
+    assert.equal(c.seals, 0);
+    assert.equal(c.writes, 1);
+  });
+
+  it("observes expiry from the chain while encryption is still running", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, true);
+    await page.clock.install();
+    await pause(c, "encrypt", "Encrypt & submit");
+    await network.provider.send("evm_increaseTime", [601]);
+    await network.provider.send("evm_mine");
+    await page.clock.fastForward(13000);
+    await page.getByText(/Round state changed/).waitFor();
+    await page.getByText(/You did not bid/).waitFor();
+    assert.equal(await page.locator(".cancel-bid").count(), 0);
+    await page.evaluate(() => window.resumeStep());
+    await page.waitForFunction(() => window.returnedProofs === 1);
+    assert.equal(c.writes, 1);
+    assert.equal(await page.locator(".wallet-handoff").count(), 0);
+  });
+
+  it("lets the user stop the final check and never treats the local countdown as a chain decision", async () => {
+    const c = await client(0);
+    const { page } = c;
+    await deploy(c, true);
+    await page.clock.install();
+    await pause(c, "encrypt", "Encrypt & submit");
+    const reads = c.blockReads;
+    await page.clock.fastForward(601000);
+    await page
+      .locator(".round-clock")
+      .filter({ hasText: "Checking deadline" })
+      .waitFor();
+    await page
+      .locator(".bid-progress time")
+      .filter({ hasText: "10:" })
+      .waitFor();
+    await page.waitForTimeout(250);
+    assert.ok(c.blockReads > reads);
+    assert.equal(
+      await page.locator(".bid-progress").getAttribute("data-phase"),
+      "encrypt",
+    );
+    await page.evaluate(() => {
+      window.pauseAt = "recheck";
+      window.resumeStep();
+      window.resumeStep = undefined;
+    });
+    await page.waitForFunction(() => !!window.resumeStep);
+    await page.locator('.bid-progress[data-phase="recheck"]').waitFor();
+    await page.locator(".cancel-bid").click();
+    await page.evaluate(() => {
+      window.pauseAt = "";
+      window.resumeStep();
+    });
+    await page.locator(".bid-stopped").waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#amount").inputValue(), "1800");
+    assert.equal(c.writes, 1);
+  });
   it("never sends a bid if the ten minute window expired while encrypting", async () => {
     const c = await client(0);
     await deploy(c, true);
@@ -1048,6 +1227,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
   async function pause(c, stage, action) {
     await c.page.evaluate((stage) => {
       window.pauseAt = stage;
+      window.resumeStep = undefined;
     }, stage);
     await click(c, action);
     await c.page.waitForFunction(() => !!window.resumeStep);

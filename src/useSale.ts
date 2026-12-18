@@ -5,6 +5,7 @@ import {
   publicLinks,
   type TabRound,
 } from "./tabRound";
+import type { BidPhase } from "./bidPreparation.mts";
 import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
 import type { DeploymentQuote, Session, PendingTx } from "./chain";
@@ -50,6 +51,10 @@ export function useSale(t: (en: string, zh: string) => string) {
     opened: boolean;
   } | null>(null);
   const [busy, setBusy] = useState("");
+  const [bidPhase, setBidPhase] = useState<BidPhase>();
+  const [cancelledBid, setCancelledBid] = useState(false);
+  // This capability exists only until the synchronous wallet handoff.
+  const cancellable = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const [pending, setPending] = useState<PendingTx>();
@@ -80,6 +85,9 @@ export function useSale(t: (en: string, zh: string) => string) {
   function reset() {
     active.current?.abort();
     active.current = null;
+    cancellable.current = null;
+    setBidPhase(undefined);
+    setCancelledBid(false);
     // Public transaction links belong to the wallet and round, not to a tab.
     setQuote(undefined);
     sequence.current++;
@@ -92,6 +100,18 @@ export function useSale(t: (en: string, zh: string) => string) {
     setSample(examples[0]);
     setInput(String(examples[0][2]));
     setStage(0);
+  }
+  function cancelBid() {
+    const job = cancellable.current;
+    if (!job || active.current !== job) return;
+    sequence.current++;
+    rev.current++;
+    active.current = null;
+    cancellable.current = null;
+    job.abort();
+    setBusy("");
+    setBidPhase(undefined);
+    setCancelledBid(true);
   }
   function toggle(goLive: boolean) {
     if (live !== goLive) {
@@ -183,7 +203,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     return () => clearTimeout(hide);
   }, [live, receipt]);
 
-  function message(err: unknown) {
+  function message(err: unknown, preparing = false) {
     const errObj = (err ?? {}) as {
       message?: string;
       code?: string | number;
@@ -284,6 +304,11 @@ export function useSale(t: (en: string, zh: string) => string) {
         "Transaction replaced. Review the wallet confirmation and refresh.",
         "交易已被替换，请核对钱包记录后刷新。",
       );
+    if (preparing)
+      return t(
+        "Bid preparation stopped. No transaction was sent. Check your connection before retrying.",
+        "认购准备中断，未发送交易。请检查网络连接后再试。",
+      );
     return t(
       "Request failed. Check the wallet and refresh the round before retrying.",
       "请求失败。请先核对钱包记录并刷新轮次，再决定是否重试。",
@@ -301,7 +326,8 @@ export function useSale(t: (en: string, zh: string) => string) {
       return;
     }
     if (id === rev.current) {
-      if (result.block < confirmedBlock.current) throw Error("BEHIND");
+      if (result.block < Math.max(confirmedBlock.current, chain?.block ?? 0))
+        throw Error("BEHIND");
       setChain(result);
       setRefreshError("");
     }
@@ -392,6 +418,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     )
       return;
     const id = ++sequence.current;
+    setCancelledBid(false);
     rev.current++;
     const current = () => sequence.current === id;
     setError("");
@@ -426,15 +453,26 @@ export function useSale(t: (en: string, zh: string) => string) {
         interrupted.current = publicLinks(tx.address, [...confirmed, tx]);
         setStored(rememberRound(tx.address, [...confirmed, tx]));
         setPending(tx);
+        setBidPhase(undefined);
         setBusy(t("Confirming…", "等待区块确认…"));
       }
     };
     const ready = () => {
-      if (current()) setBusy(t("Check wallet…", "请在钱包确认…"));
+      if (!current()) return;
+      if (op === "join") {
+        cancellable.current = null;
+        setBidPhase("wallet");
+      }
+      setBusy(t("Check wallet…", "请在钱包确认…"));
     };
     const checking = op === "check" || op === "deploy";
     if (op === "recheck") setBusy(t("Checking receipt…", "正在核对交易回执…"));
-    else if (checking) setBusy(t("Checking deployment…", "正在预检部署条件…"));
+    else if (op === "join") {
+      cancellable.current = controller;
+      setBidPhase("preflight");
+      setBusy(t("Checking round…", "正在核对轮次…"));
+    } else if (checking)
+      setBusy(t("Checking deployment…", "正在预检部署条件…"));
     else if (reading) setBusy(t("Refreshing…", "刷新中…"));
     else ready();
     try {
@@ -518,8 +556,6 @@ export function useSale(t: (en: string, zh: string) => string) {
         } else if (op === "refresh" || op === "waiting") {
           await refresh();
         } else if (op === "join" || op === "settle" || op === "claim") {
-          if (op === "join")
-            setBusy(t("Encrypting with Zama…", "Zama 加密中…"));
           await api.write(
             wallet,
             addr,
@@ -529,10 +565,22 @@ export function useSale(t: (en: string, zh: string) => string) {
             ready,
             confirmedTx,
             controller.signal,
+            Math.max(confirmedBlock.current, chain?.block ?? 0),
+            (phase, state) => {
+              if (!current()) return;
+              setChain(state);
+              setBidPhase(phase);
+              setBusy(
+                phase === "encrypt"
+                  ? t("Encrypting with Zama…", "Zama 加密中…")
+                  : t("Rechecking round…", "正在复核轮次…"),
+              );
+            },
           );
           if (current()) {
             setInput("");
             setChain(undefined);
+            setBusy(t("Refreshing…", "刷新中…"));
             reading = true;
             await refresh();
           }
@@ -540,7 +588,12 @@ export function useSale(t: (en: string, zh: string) => string) {
       }
     } catch (e) {
       if (current()) {
-        if (reading) {
+        const preparing = cancellable.current === controller;
+        if (op === "join") {
+          cancellable.current = null;
+          setBidPhase(undefined);
+        }
+        if (reading || (!submitted && (e as Error)?.message === "BEHIND")) {
           setRefreshError(message(e));
           return;
         }
@@ -583,11 +636,13 @@ export function useSale(t: (en: string, zh: string) => string) {
               setRefreshError(message(readError));
             }
           }
-        } else setError(message(e));
+        } else setError(message(e, preparing));
       }
     } finally {
       if (current()) {
         active.current = null;
+        cancellable.current = null;
+        setBidPhase(undefined);
         setBusy("");
       }
     }
@@ -651,7 +706,13 @@ export function useSale(t: (en: string, zh: string) => string) {
     claimed,
     closed,
     input,
-    setInput,
+    setInput(value: string) {
+      setCancelledBid(false);
+      setInput(value);
+    },
+    bidPhase,
+    cancelledBid,
+    cancelBid,
     valid,
     amount,
     stage,

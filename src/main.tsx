@@ -46,6 +46,7 @@ import "./setup.css";
 import Recovery from "./Recovery";
 import {
   RoundControls,
+  BidProgress,
   Progress,
   RoundHint,
   BlockStatus,
@@ -548,6 +549,8 @@ function App() {
                         )}
                       </p>
                     </div>
+                  ) : s.bidPhase ? (
+                    <BidProgress s={s} t={t} />
                   ) : preview ? (
                     <div className="form">
                       <div className="between">
@@ -657,86 +660,88 @@ function App() {
                     </div>
                   )}
                   {s.live && <RoundHint t={t} s={s} />}
-                  <div
-                    className={
-                      !s.live && preview ? "demo-actions" : "single-action"
-                    }
-                  >
-                    {!s.live && preview && (
+                  {!s.bidPhase && (
+                    <div
+                      className={
+                        !s.live && preview ? "demo-actions" : "single-action"
+                      }
+                    >
+                      {!s.live && preview && (
+                        <button
+                          className="instant"
+                          disabled={!s.valid || !!s.busy}
+                          onClick={() => {
+                            s.showLocalReceipt();
+                            focusPanel(".demo-page .bid");
+                          }}
+                        >
+                          <Zap />
+                          {t("Instant receipt", "一键看回执")}
+                        </button>
+                      )}
+                      {/* A press that starts on Refresh must never finish on Submit
+                      if a background read changes the action mid-gesture. */}
                       <button
-                        className="instant"
-                        disabled={!s.valid || !!s.busy}
-                        onClick={() => {
-                          s.showLocalReceipt();
-                          focusPanel(".demo-page .bid");
+                        key={
+                          s.live
+                            ? s.tx
+                              ? "recheck"
+                              : s.stale
+                                ? "refresh"
+                                : action
+                            : "local"
+                        }
+                        className="primary"
+                        disabled={
+                          !!s.busy ||
+                          (!s.tx &&
+                            !s.stale &&
+                            ((preview && !s.valid) || action === "finished"))
+                        }
+                        onClick={(event) => {
+                          if (s.live && event.detail > 1) return;
+                          if (s.tx) return s.run("recheck");
+                          if (action === "connect") return wallets.start();
+                          if (s.live && s.receipt) return s.hide();
+                          if (s.stale) return s.run("refresh");
+                          if (
+                            !s.live &&
+                            (action === "reveal" || action === "done")
+                          )
+                            focusPanel(".demo-page .bid");
+                          return s.run();
                         }}
                       >
-                        <Zap />
-                        {t("Instant receipt", "一键看回执")}
-                      </button>
-                    )}
-                    {/* A press that starts on Refresh must never finish on Submit
-                      if a background read changes the action mid-gesture. */}
-                    <button
-                      key={
-                        s.live
-                          ? s.tx
-                            ? "recheck"
+                        {s.busy ? (
+                          <RefreshCw className="spin" />
+                        ) : s.tx || s.stale ? (
+                          <RefreshCw />
+                        ) : receipt ? (
+                          s.live ? (
+                            <EyeOff />
+                          ) : (
+                            <RotateCcw />
+                          )
+                        ) : action === "reveal" ? (
+                          <Eye />
+                        ) : action === "join" ? (
+                          s.live ? (
+                            <LockKeyhole />
+                          ) : (
+                            <ListOrdered />
+                          )
+                        ) : (
+                          <ArrowRight />
+                        )}
+                        {s.busy ||
+                          (s.tx
+                            ? t("Check transaction", "重新核对交易")
                             : s.stale
-                              ? "refresh"
-                              : action
-                          : "local"
-                      }
-                      className="primary"
-                      disabled={
-                        !!s.busy ||
-                        (!s.tx &&
-                          !s.stale &&
-                          ((preview && !s.valid) || action === "finished"))
-                      }
-                      onClick={(event) => {
-                        if (s.live && event.detail > 1) return;
-                        if (s.tx) return s.run("recheck");
-                        if (action === "connect") return wallets.start();
-                        if (s.live && s.receipt) return s.hide();
-                        if (s.stale) return s.run("refresh");
-                        if (
-                          !s.live &&
-                          (action === "reveal" || action === "done")
-                        )
-                          focusPanel(".demo-page .bid");
-                        return s.run();
-                      }}
-                    >
-                      {s.busy ? (
-                        <RefreshCw className="spin" />
-                      ) : s.tx || s.stale ? (
-                        <RefreshCw />
-                      ) : receipt ? (
-                        s.live ? (
-                          <EyeOff />
-                        ) : (
-                          <RotateCcw />
-                        )
-                      ) : action === "reveal" ? (
-                        <Eye />
-                      ) : action === "join" ? (
-                        s.live ? (
-                          <LockKeyhole />
-                        ) : (
-                          <ListOrdered />
-                        )
-                      ) : (
-                        <ArrowRight />
-                      )}
-                      {s.busy ||
-                        (s.tx
-                          ? t("Check transaction", "重新核对交易")
-                          : s.stale
-                            ? t("Refresh round", "刷新轮次")
-                            : labels[action])}
-                    </button>
-                  </div>
+                              ? t("Refresh round", "刷新轮次")
+                              : labels[action])}
+                      </button>
+                    </div>
+                  )}
                   {s.error && (
                     <p className="error" role="alert">
                       {s.error}
