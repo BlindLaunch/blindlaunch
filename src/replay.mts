@@ -4,12 +4,10 @@ import { AbiCoder, keccak256, concat, getAddress, isHexString } from "ethers";
 import probe from "../artifacts/contracts/test/CallProbe.sol/CallProbe.json" with { type: "json" };
 import sale from "./saleBuild.mts";
 
+import { testnet } from "./testnet.mts";
 import { examples } from "./allocation.mts";
 export const fixtures = examples[0];
-const hosts = [
-  "https://bsc-testnet.bnbchain.org",
-  "https://bsc-testnet-dataseed.bnbchain.org",
-];
+const hosts = [testnet.rpc, "https://bsc-testnet-dataseed.bnbchain.org"];
 const abi = AbiCoder.defaultAbiCoder();
 const schema = "blindlaunch-sample-v2";
 const runtime = keccak256(probe.deployedBytecode);
@@ -81,6 +79,8 @@ type Method =
   | "eth_chainId"
   | "eth_getBlockByNumber"
   | "eth_call"
+  | "eth_gasPrice"
+  | "eth_estimateGas"
   | "eth_getCode"
   | "eth_getTransactionReceipt";
 async function read(
@@ -118,7 +118,7 @@ async function useHost<T>(
   for (const host of hosts) {
     signal.throwIfAborted();
     try {
-      if (Number(await read(host, "eth_chainId", [], signal)) !== 97)
+      if (Number(await read(host, "eth_chainId", [], signal)) !== testnet.id)
         throw Error("CHAIN");
       return await f(host);
     } catch (e) {
@@ -139,10 +139,13 @@ export async function availableRPC(signal: AbortSignal) {
   return useHost(async (host) => host, signal);
 }
 type Header = { number: string; hash: string };
+type ReadTx = { data: string; from?: string; to?: string; value?: string };
 export type Reader = {
   block: number;
   blockHash: string;
-  call: (tx: { data: string; from?: string; to?: string }) => Promise<string>;
+  call: (tx: ReadTx) => Promise<string>;
+  estimateGas: (tx: ReadTx) => Promise<unknown>;
+  gasPrice: () => Promise<unknown>;
   code: (address: string) => Promise<string>;
   receipt: (hash: string) => Promise<unknown>;
 };
@@ -173,6 +176,9 @@ export async function atBlock<T>(
       receipt: (hash) =>
         read(host, "eth_getTransactionReceipt", [hash], signal),
       call: (tx) => read(host, "eth_call", [tx, header.number], signal),
+      estimateGas: (tx) =>
+        read(host, "eth_estimateGas", [tx, header.number], signal),
+      gasPrice: () => read(host, "eth_gasPrice", [], signal),
       code: (address) =>
         read(host, "eth_getCode", [address, header.number], signal),
     };

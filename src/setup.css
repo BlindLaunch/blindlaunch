@@ -736,3 +736,132 @@ body {
     transition: none;
   }
 }
+
+.public-fee,
+.fee-result a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-size: inherit;
+  font-weight: 650;
+}
+.public-fee,
+.faucet-line a {
+  min-height: 32px;
+}
+.public-fee:hover,
+.fee-result a:hover {
+  color: #dcfff7;
+  text-decoration: underline;
+}
+.setup-foot .faucet-line {
+  margin: 8px 0;
+}
+.fee-result,
+.network-help[open] dl {
+  border-radius: 12px;
+  padding: 13px 15px;
+  background: #101d21;
+  border: 1px solid #24423e;
+  color: #b6c6d2;
+  font-size: 12px;
+  margin: 4px 0 14px;
+  display: grid;
+  gap: 7px;
+}
+.fee-result div,
+.network-help dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 10px;
+}
+.fee-result div:first-child {
+  font-size: 13px;
+  color: var(--ink);
+}
+.fee-result span,
+.fee-result b {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.fee-result b {
+  font: 650 17px var(--number);
+  color: var(--mint);
+}
+.fee-result a {
+  gap: 3px;
+  color: #bcdfdb;
+}
+.fee-result svg {
+  width: 13px;
+  height: 13px;
+}
+.setup-panel .deploy-quote .fee-gap,
+.setup-panel .fee-gap b,
+.fee-error {
+  color: #ffd68c;
+}
+.fee-result p,
+.fee-error,
+.network-help p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+}
+.fee-result p {
+  border-top: 1px solid #25393d;
+  padding-top: 8px;
+  margin-top: 2px;
+}
+.fee-error {
+  margin-bottom: 14px;
+}
+.network-help summary {
+  cursor: pointer;
+  list-style: none;
+  margin: 10px 0 -4px;
+  padding: 5px 0;
+  display: flex;
+}
+.network-help summary::-webkit-details-marker {
+  display: none;
+}
+.network-help summary:hover,
+.network-help[open] summary {
+  color: var(--mint);
+}
+.network-help[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.network-help p {
+  color: #b5c3cd;
+  margin: 12px 0 8px;
+}
+.network-help[open] dl {
+  margin: 0;
+  background: #0b1117;
+  border-color: #24323b;
+  line-height: 1.5;
+}
+.network-help dd {
+  user-select: all;
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 390px) {
+  .network-help[open] dl,
+  .fee-result {
+    padding: 11px;
+    font-size: 11px;
+  }
+  .fee-result b {
+    font-size: 15px;
+  }
+  .public-fee {
+    gap: 3px;
+  }
+}

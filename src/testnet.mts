@@ -1,12 +1,30 @@
 import type { Eip1193Provider } from "ethers";
 
-const chainId = "0x61";
+export const testnet = {
+  id: 97,
+  name: "BSC Testnet",
+  currency: "tBNB",
+  rpc: "https://bsc-testnet.bnbchain.org",
+  explorer: "https://testnet.bscscan.com/",
+} as const;
+const chainId = "0x" + testnet.id.toString(16);
 
 export async function ensureTestnet(wallet: Eip1193Provider) {
   const selected = async () =>
-    Number(await wallet.request({ method: "eth_chainId" })) === 97;
+    Number(await wallet.request({ method: "eth_chainId" })) === testnet.id;
+  const networkRequest = async (
+    request: Parameters<Eip1193Provider["request"]>[0],
+  ) => {
+    try {
+      return await wallet.request(request);
+    } catch (err) {
+      const code = (err as { code?: number })?.code;
+      if (code === 4200 || code === -32601) throw Error("CHAIN");
+      throw err;
+    }
+  };
   const select = () =>
-    wallet.request({
+    networkRequest({
       method: "wallet_switchEthereumChain",
       params: [{ chainId }],
     });
@@ -23,15 +41,19 @@ export async function ensureTestnet(wallet: Eip1193Provider) {
       !(e?.code === -32603 && e.data?.originalError?.code === 4902)
     )
       throw err;
-    await wallet.request({
+    await networkRequest({
       method: "wallet_addEthereumChain",
       params: [
         {
           chainId,
-          chainName: "BSC Testnet",
-          nativeCurrency: { name: "Testnet BNB", symbol: "tBNB", decimals: 18 },
-          rpcUrls: ["https://bsc-testnet.bnbchain.org"],
-          blockExplorerUrls: ["https://testnet.bscscan.com/"],
+          chainName: testnet.name,
+          nativeCurrency: {
+            name: "Testnet BNB",
+            symbol: testnet.currency,
+            decimals: 18,
+          },
+          rpcUrls: [testnet.rpc],
+          blockExplorerUrls: [testnet.explorer],
         },
       ],
     });

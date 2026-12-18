@@ -174,8 +174,8 @@ export function useSale(t: (en: string, zh: string) => string) {
       return t("Wallet request cancelled.", "已取消钱包请求。");
     if (errObj.code === 4902 || reason === "CHAIN")
       return t(
-        "Select BNB Smart Chain Testnet (97) in your wallet.",
-        "请在钱包选择 BNB 智能链测试网（97）。",
+        "Select BNB Smart Chain Testnet (97) in your wallet, then reconnect.",
+        "请在钱包中手动切换到 BNB 智能链测试网（97），再重新连接。",
       );
     if (errObj.code === -32002)
       return t(

@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { estimateWithoutWallet, walletQuote } from "../src/deployment.mts";
+import guided from "../src/guidedBuild.mts";
+import standard from "../src/saleBuild.mts";
 import { ensureTestnet } from "../src/testnet.mts";
 
 function simulate({
@@ -72,4 +75,122 @@ test("a cancelled request never falls through to add chain", async () => {
 test("a successful wallet response on the wrong network cannot proceed", async () => {
   const w = simulate({ ignoreSwitch: true });
   await assert.rejects(w.run(), /CHAIN/);
+});
+test("unsupported switching leaves the user on the manual path", async () => {
+  for (const code of [4200, -32601]) {
+    const w = simulate({ error: { code } });
+    await assert.rejects(w.run(), /CHAIN/);
+    assert.deepEqual(w.calls, ["eth_chainId", "wallet_switchEthereumChain"]);
+  }
+});
+
+const price = "0x5f5e100";
+const gas = "0x100000";
+const hash = "0x" + "11".repeat(32);
+function node(t, override = () => undefined) {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const { method, params } = JSON.parse(init.body);
+    requests.push({ url, method, params });
+    const defaults = {
+      eth_chainId: "0x61",
+      eth_getBlockByNumber: { number: "0x42", hash },
+      eth_gasPrice: price,
+      eth_estimateGas: gas,
+      eth_call:
+        params[0]?.data === guided.bytecode
+          ? guided.deployedBytecode
+          : standard.deployedBytecode,
+    };
+    const result = override(method, params, url) ?? defaults[method];
+    return Response.json({ jsonrpc: "2.0", id: 1, result });
+  });
+  return requests;
+}
+test("a public fee pins both deployment simulations and rechecks the same block without an account", async (t) => {
+  const requests = node(t);
+  for (const [flag, build] of [
+    [true, guided],
+    [false, standard],
+  ]) {
+    const preview = await estimateWithoutWallet(
+      flag,
+      new AbortController().signal,
+    );
+    assert.deepEqual(preview, {
+      block: 66,
+      units: "1,048,576",
+      gwei: "0.1",
+      fee: "0.0001048576",
+    });
+    const tx = { data: build.bytecode, value: "0x0" };
+    assert.deepEqual(
+      requests.splice(0).map((r) => [r.method, r.params]),
+      [
+        ["eth_chainId", []],
+        ["eth_getBlockByNumber", ["latest", false]],
+        ["eth_call", [tx, "0x42"]],
+        ["eth_estimateGas", [tx, "0x42"]],
+        ["eth_gasPrice", []],
+        ["eth_getBlockByNumber", ["0x42", false]],
+      ],
+    );
+  }
+});
+test("a wrong chain prevents simulations and a replaced block invalidates its estimate", async (t) => {
+  let wrong = true;
+  const requests = node(t, (method, params) => {
+    if (method === "eth_chainId" && wrong) return "0x38";
+    if (method === "eth_getBlockByNumber" && params[0] !== "latest")
+      return { number: "0x42", hash: "0x" + "22".repeat(32) };
+  });
+  await assert.rejects(
+    estimateWithoutWallet(true, new AbortController().signal),
+    /CHAIN/,
+  );
+  assert.ok(requests.every((r) => r.method === "eth_chainId"));
+  wrong = false;
+  await assert.rejects(
+    estimateWithoutWallet(true, new AbortController().signal),
+    /REORG/,
+  );
+});
+test("mismatched code stops the estimate, and cancellation never retries on another host", async (t) => {
+  const controller = new AbortController();
+  let abort = false;
+  const requests = node(t, (method) => {
+    if (method === "eth_chainId" && abort) controller.abort();
+    if (method === "eth_call") return standard.deployedBytecode;
+  });
+  await assert.rejects(
+    estimateWithoutWallet(true, controller.signal),
+    /RUNTIME/,
+  );
+  abort = true;
+  await assert.rejects(estimateWithoutWallet(true, controller.signal), {
+    name: "AbortError",
+  });
+  assert.equal(new Set(requests.map((r) => r.url)).size, 1);
+});
+test("wallet preflight computes the exact gap even at one wei and rejects invalid RPC results", () => {
+  const code = guided.deployedBytecode;
+  const wei = BigInt(gas) * BigInt(price);
+  const enough = walletQuote(true, code, gas, price, "0x" + wei.toString(16));
+  assert.equal(enough.shortfall, undefined);
+  assert.equal(enough.funded, true);
+  const low = walletQuote(
+    true,
+    code,
+    gas,
+    price,
+    "0x" + (wei - 1n).toString(16),
+  );
+  assert.equal(low.shortfall, "0.000000000000000001");
+  assert.equal(low.funded, false);
+  for (const v of ["0x0", "-1", "0x", "0x" + "a".repeat(65), 2, null]) {
+    assert.throws(() => walletQuote(true, code, v, price, "0x1"), /RPC/);
+    assert.throws(() => walletQuote(true, code, gas, v, "0x1"), /RPC/);
+  }
+  assert.throws(() => walletQuote(false, code, gas, price, "0x1"), /RUNTIME/);
+  assert.throws(() => walletQuote(true, code, gas, price, "100"), /RPC/);
 });

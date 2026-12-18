@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   Check,
   CircleCheck,
+  ChevronDown,
+  Fuel,
   Clock3,
   Copy,
   Droplets,
@@ -18,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import type { useSale } from "./useSale";
+import type { PublicEstimate } from "./deployment.mts";
+import { testnet } from "./testnet.mts";
 import { short, fmt } from "./model";
 import { allocate, examples } from "./allocation.mts";
 import Orbit from "./Orbit";
@@ -27,6 +31,174 @@ type Sale = ReturnType<typeof useSale>;
 type Translate = (en: string, zh: string) => string;
 type Props = { s: Sale; t: Translate };
 const faucet = "https://www.bnbchain.org/en/testnet-faucet";
+
+function FeeLine({
+  t,
+  guided,
+  available,
+}: {
+  t: Translate;
+  guided: boolean;
+  available: boolean;
+}) {
+  const [result, setResult] = useState<PublicEstimate>();
+  const [status, setStatus] = useState<
+    "idle" | "pending" | "unavailable" | "mismatch"
+  >("idle");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const pending = status === "pending";
+  function cancel() {
+    active.current?.abort();
+    active.current = null;
+    setStatus("idle");
+  }
+  async function estimate() {
+    if (!available || active.current) return;
+    const job = new AbortController();
+    active.current = job;
+    setResult(undefined);
+    setStatus("pending");
+    const timer = setTimeout(() => {
+      if (active.current !== job) return;
+      job.abort();
+      active.current = null;
+      setStatus("unavailable");
+    }, 25000);
+    try {
+      const { estimateWithoutWallet } = await import("./deployment.mts");
+      const fee = await estimateWithoutWallet(guided, job.signal);
+      if (!job.signal.aborted) {
+        setResult(fee);
+        setStatus("idle");
+      }
+    } catch (e) {
+      if (!job.signal.aborted)
+        setStatus(
+          e instanceof Error && e.message === "RUNTIME"
+            ? "mismatch"
+            : "unavailable",
+        );
+    } finally {
+      clearTimeout(timer);
+      if (active.current === job) active.current = null;
+    }
+  }
+  return (
+    <>
+      <div className="faucet-line">
+        {!available ? (
+          <span>{t("Gas uses test tokens only", "仅用测试币支付 Gas")}</span>
+        ) : (
+          <button
+            type="button"
+            className="public-fee"
+            onClick={pending ? cancel : estimate}
+          >
+            {pending ? (
+              <RefreshCw className="spin" />
+            ) : result ? (
+              <RefreshCw />
+            ) : (
+              <Fuel />
+            )}
+            {pending
+              ? t("Estimating… Cancel", "估算中 · 取消")
+              : result
+                ? t("Refresh estimate", "刷新估算")
+                : status !== "idle"
+                  ? t("Retry estimate", "重新估算")
+                  : t("Estimate fee · No wallet", "免连钱包估算部署费")}
+          </button>
+        )}
+        <a href={faucet} target="_blank" rel="noreferrer">
+          <Droplets />
+          {t("Get tBNB", "领取测试币 tBNB")}
+          <ArrowUpRight />
+        </a>
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {result && (
+          <div className="fee-result">
+            <div>
+              <span>{t("Est. deployment fee", "预计部署费用")}</span>
+              <b>{result.fee} tBNB</b>
+            </div>
+            <div>
+              <span>
+                {result.units} gas × {result.gwei} Gwei
+              </span>
+              <a
+                href={testnet.explorer + "block/" + result.block}
+                target="_blank"
+                rel="noreferrer"
+              >
+                #{result.block} <ArrowUpRight />
+              </a>
+            </div>
+            <p>
+              {t(
+                "Uses the node’s current gas price. Bids, settlement and claims cost extra gas. Connect to check your balance.",
+                "按节点当前 Gas 单价估算。认购、结算和领取另需 Gas。连接后可核对余额。",
+              )}
+            </p>
+          </div>
+        )}
+        {status === "mismatch" && (
+          <p className="fee-error">
+            {t(
+              "Simulated code did not match this build. No estimate available.",
+              "模拟合约代码与当前版本不一致，无法提供估算。",
+            )}
+          </p>
+        )}
+        {status === "unavailable" && (
+          <p className="fee-error">
+            {t(
+              "Couldn’t verify a testnet estimate. Retry or use the wallet check.",
+              "暂时无法核实测试网费用。可重试，或连接后进行钱包预检。",
+            )}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function NetworkHelp({ t }: { t: Translate }) {
+  return (
+    <details className="network-help">
+      <summary className="caption">
+        <ShieldCheck />
+        {t(
+          "No transaction to connect · Network settings",
+          "连接无需交易签名 · 网络设置",
+        )}
+        <ChevronDown />
+      </summary>
+      <p>
+        {t(
+          "If the switch fails, select this test network in your wallet, then reconnect. If it’s missing, add it manually.",
+          "切换失败时，请在钱包中手动选择以下测试网，再重新连接。若列表里没有，可手动添加。",
+        )}
+      </p>
+      <dl>
+        {[
+          [t("Network", "网络名称"), testnet.name],
+          [t("Chain ID", "链 ID"), String(testnet.id)],
+          [t("Currency", "货币符号"), testnet.currency],
+          ["RPC URL", testnet.rpc],
+          [t("Explorer", "浏览器"), testnet.explorer],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd dir="ltr">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
 
 function CopyAccount({ account, t }: { account: string; t: Translate }) {
   const [result, set] = useState<"copy" | "manual">();
@@ -404,6 +576,12 @@ export default function TestnetSetup({
                 <b>{q.fee} tBNB</b>
               </span>
               {low && (
+                <span className="fee-gap">
+                  {t("Est. shortfall", "预计还差")}
+                  <b>{q.shortfall} tBNB</b>
+                </span>
+              )}
+              {low && (
                 <em>
                   {t(
                     "Insufficient test BNB. Copy your address, get tBNB below, then check again.",
@@ -414,17 +592,14 @@ export default function TestnetSetup({
             </section>
           )}
           <div className="setup-foot">
-            <div className="faucet-line">
-              <span>
-                {t("Gas uses test tokens only", "仅用测试币支付 Gas")}
-              </span>
-              <a href={faucet} target="_blank" rel="noreferrer">
-                <Droplets />
-                {t("Get tBNB", "领取测试币 tBNB")}
-                <ArrowUpRight />
-              </a>
-            </div>
+            <FeeLine
+              key={wallet || busy ? "checking" : String(guided)}
+              t={t}
+              guided={guided}
+              available={!wallet && !busy}
+            />
             <button
+              key={s.tx || step}
               className="primary"
               disabled={!!busy}
               onClick={(event) => {
@@ -472,17 +647,15 @@ export default function TestnetSetup({
                 <ArrowUpRight />
               </a>
             )}
-            <div className="caption" aria-live="polite">
-              {step === 2 ? <CircleCheck /> : <ShieldCheck />}
-              {s.tx
-                ? t(
-                    "Checks your existing transaction without resending it.",
-                    "只核对已有交易，不会重新发送。",
-                  )
-                : step === 0
+            {!wallet && !s.tx ? (
+              <NetworkHelp t={t} />
+            ) : (
+              <div className="caption" aria-live="polite">
+                {step === 2 ? <CircleCheck /> : <ShieldCheck />}
+                {s.tx
                   ? t(
-                      "Connect and switch networks without signing a transaction.",
-                      "连接并切换到测试网，无需交易签名。",
+                      "Checks your existing transaction without resending it.",
+                      "只核对已有交易，不会重新发送。",
                     )
                   : step === 1
                     ? t(
@@ -493,7 +666,8 @@ export default function TestnetSetup({
                         "Review in your wallet. Value must be 0 tBNB. Later steps also use gas.",
                         "请在钱包核对转账金额为 0 tBNB。后续操作还需 Gas。",
                       )}
-            </div>
+              </div>
+            )}
           </div>
         </section>
         <Preview s={s} t={t} />

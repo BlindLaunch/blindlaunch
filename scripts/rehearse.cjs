@@ -1492,6 +1492,127 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(a.writes, 1);
   });
+  it("estimates before OKX connects and still requires the selected account check", async () => {
+    const c = await client(0, origin + "/#testnet", true, "okx");
+    const { page } = c;
+    const guided = (await import("../src/guidedBuild.mts")).default;
+    const standard = (await import("../src/saleBuild.mts")).default;
+    const button = page.locator(".public-fee");
+    const fee = page.locator(".fee-result");
+    let broken = false;
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    let delayed = false;
+    const attempts = [];
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { method, params, id } = route.request().postDataJSON();
+      if (method === "eth_estimateGas" || method === "eth_call") {
+        assert.deepEqual(Object.keys(params[0]).sort(), ["data", "value"]);
+        assert.equal(params[0].value, "0x0");
+        assert.equal(params[1], "0x42");
+        assert.ok(
+          [guided.bytecode, standard.bytecode].includes(params[0].data),
+        );
+      }
+      const one = params[0]?.data === guided.bytecode;
+      const result = {
+        eth_chainId: "0x61",
+        eth_getBlockByNumber: { number: "0x42", hash: "0x" + "12".repeat(32) },
+        eth_gasPrice: "0x5f5e100",
+        eth_estimateGas: one ? "0x100000" : "0x80000",
+        eth_call: broken ? "0x01" : (one ? guided : standard).deployedBytecode,
+      }[method];
+      assert.ok(result);
+      if (method === "eth_estimateGas") {
+        attempts.push(one);
+        if (delayed) await gate;
+      }
+      await route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    });
+    await button.waitFor();
+    assert.equal(attempts.length, 0);
+    await page.setViewportSize({ width: 320, height: 710 });
+    await page.locator(".network-help summary").click();
+    assert.match(
+      await page.locator(".network-help dl").innerText(),
+      /bsc-testnet\.bnbchain\.org/,
+    );
+    await button.click();
+    await fee.waitFor();
+    assert.equal(await fee.locator("b").innerText(), "0.0001048576 tBNB");
+    assert.equal(
+      await fee.locator("a").getAttribute("href"),
+      "https://testnet.bscscan.com/block/66",
+    );
+    assert.equal(await page.locator(".deploy-quote").count(), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    broken = true;
+    await button.click();
+    await page.getByText(/Simulated code did not match/).waitFor();
+    assert.equal(await fee.count(), 0);
+    broken = false;
+    delayed = true;
+    const started = () =>
+      page.waitForRequest(
+        (r) =>
+          r.method() === "POST" &&
+          r.postDataJSON().method === "eth_estimateGas",
+      );
+    const cancelRequest = started();
+    await button.click();
+    await cancelRequest;
+    await button.filter({ hasText: "Cancel" }).click();
+    await button.filter({ hasText: "No wallet" }).waitFor();
+    const staleRequest = started();
+    await button.click();
+    await staleRequest;
+    await page.getByRole("button", { name: /Three wallets/ }).click();
+    await button.filter({ hasText: "No wallet" }).waitFor();
+    delayed = false;
+    await button.click();
+    await fee.waitFor();
+    release();
+    assert.equal(await fee.locator("b").innerText(), "0.0000524288 tBNB");
+    assert.deepEqual(attempts, [true, true, true, true, false]);
+    assert.equal(c.requests, 0);
+    await click(c, "Connect wallet");
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Check setup" })
+      .waitFor();
+    assert.equal(await fee.count(), 0);
+    assert.equal(await page.locator(".deploy-quote").count(), 0);
+    c.lowBalance = true;
+    await click(c, "Check setup");
+    await page.locator(".fee-gap").waitFor();
+    const total = await page
+      .locator(".deploy-quote > span")
+      .nth(1)
+      .locator("b")
+      .innerText();
+    const gap = await page.locator(".fee-gap b").innerText();
+    assert.equal(
+      ethers.parseEther(total.split(" ")[0]) -
+        ethers.parseEther(gap.split(" ")[0]),
+      1n,
+    );
+    assert.match(
+      await page.locator(".bid .primary").innerText(),
+      /Check setup/,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.equal(c.writes, 0);
+  });
   it("opens a testnet link without a wallet request and discards outdated estimates", async () => {
     const c = await client(0, origin + "/#testnet", true);
     const { page } = c;

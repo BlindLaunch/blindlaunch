@@ -22,6 +22,7 @@ For a quick walkthrough, choose **Instant receipt** on the home page. With the d
 | Does settlement work? | Local decrypted mock receipts, two BSC read-only executions and the integer model |
 | Can I follow all participants locally? | With Chrome installed, run `npm ci` and `npm run test:browser` under Node 24. The browser tests include a reviewer checking all eight public steps without a wallet. The SDK and wallet are simulated. |
 | How will I verify the public transactions? | Inspect the deployed address, then select **Verify transaction logs** and open the participant exports together. The checker retrieves the receipts and flags missing steps. |
+| How much test gas does deployment need? | In **Testnet**, choose a round type and select **Estimate fee · No wallet**. The app checks the simulated contract code and pins both calls to the displayed block. The node suggests a current gas price. The estimate covers deployment only. Connecting a wallet starts a separate balance check when you select **Check setup**. |
 | Can I inspect an actual round? | **Testnet** accepts an address without wallet access. A persistent deployment and wallet decryption still need to be demonstrated. |
 | What is left for production? | [Verification and limitations](verification.md) |
 

@@ -3,11 +3,11 @@ import {
   Contract,
   ContractFactory,
   getAddress,
-  formatEther,
   keccak256,
   isError,
   type TransactionResponse,
 } from "ethers";
+import { walletQuote } from "./deployment.mts";
 import { ensureTestnet } from "./testnet.mts";
 import data from "./saleBuild.mts";
 import guidedData from "./guidedBuild.mts";
@@ -129,11 +129,7 @@ async function check({ provider, account }: Session) {
   const [active] = await provider.send("eth_accounts", []);
   if (!active || getAddress(active) !== account) throw Error("ACCOUNT");
 }
-export type DeploymentQuote = {
-  balance: string;
-  fee: string;
-  funded: boolean;
-};
+export type DeploymentQuote = ReturnType<typeof walletQuote>;
 
 export async function previewDeployment(
   session: Session,
@@ -169,24 +165,10 @@ async function estimateDeployment(
     provider.send("eth_call", [tx, "latest"]),
   ]);
   signal.throwIfAborted();
-  if (keccak256(runtime) !== keccak256(build.deployedBytecode))
-    throw Error("RUNTIME");
-  if (
-    ![balance, gas, price].every(
-      (v) => typeof v === "string" && /^0x[0-9a-f]+$/i.test(v),
-    ) ||
-    BigInt(gas) <= 0n ||
-    BigInt(price) <= 0n
-  )
-    throw Error("RPC");
-  const fee = BigInt(gas) * BigInt(price);
+  const quote = walletQuote(guided, runtime, gas, price, balance);
   await check(session);
   signal.throwIfAborted();
-  return {
-    balance: formatEther(balance),
-    fee: formatEther(fee),
-    funded: BigInt(balance) >= fee,
-  };
+  return quote;
 }
 
 export async function deploy(
