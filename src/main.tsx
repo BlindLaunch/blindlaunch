@@ -2,6 +2,9 @@ import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
+  Zap,
+  ListOrdered,
+  Calculator,
   Columns2,
   ArrowUpRight,
   ChevronRight,
@@ -51,6 +54,8 @@ import {
 import "./round.css";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
+import { DemoMath } from "./DemoMath";
+import "./demo.css";
 
 function App() {
   const [en, setEn] = useState(() => {
@@ -131,7 +136,7 @@ function App() {
     refresh: t("Load round", "加载本轮数据"),
     join: s.live
       ? t("Encrypt & submit", "加密并提交")
-      : t("Simulate sealed bid", "模拟密封认购"),
+      : t("Step by step", "分步体验"),
     waiting: t("Refresh round", "刷新轮次"),
     settle: t("Settle round", "结算本轮"),
     claim: t("Claim allocation", "领取份额和退款"),
@@ -159,6 +164,20 @@ function App() {
   const preview = s.action === "join";
   const c = s.chain;
   const receipt = s.receipt;
+  const [mathOpen, setMathOpen] = useState(false);
+  const canExplain = !s.live && !!receipt;
+  const showMath = canExplain && mathOpen;
+  useEffect(() => {
+    setMathOpen(false);
+  }, [receipt]);
+  function focusPanel(selector: string) {
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>(selector);
+      if (!panel) return;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "nearest" });
+    });
+  }
   const info = {
     connect: t(
       "Use a browser wallet on BSC Testnet (97). Only test BNB is used for gas.",
@@ -173,8 +192,12 @@ function App() {
       "Invite the remaining bidders. Settlement opens when all seats fill or the timer ends.",
       "可将邀请链接发给其他参与者。满三席或倒计时结束后即可结算。",
     ),
-    settle:
-      s.live && !s.joined
+    settle: !s.live
+      ? t(
+          "Your bid is in. The public book still hides all three amounts. Settle to apply the same rule to everyone.",
+          "你已认购，公开认购簿仍隐藏三笔金额。下一步按同一规则为三人计算份额。",
+        )
+      : !s.joined
         ? t(
             "You did not bid. You can settle for the participants, but you will receive no allocation.",
             "你未参与认购。你可以为其他参与者结算，本账号不会获得份额。",
@@ -183,18 +206,23 @@ function App() {
             "The contract calculates allocations and refunds on encrypted bids. You can claim after settlement.",
             "合约对加密认购额计算份额和退款，结算后即可领取。",
           ),
-    claim: t(
-      "Collect your NOVA and unused test credits. You can open your private receipt after the claim.",
-      "领取 NOVA 和退回的测试积分。领取成功后，可以单独解密回执。",
-    ),
+    claim: !s.live
+      ? t(
+          "The split is ready. Claim your sample NOVA and any unused bid credits.",
+          "分配已完成。领取模拟份额和未用完的认购积分。",
+        )
+      : t(
+          "Collect your NOVA and unused test credits. You can open your private receipt after the claim.",
+          "领取 NOVA 和退回的测试积分。领取成功后，可以单独解密回执。",
+        ),
     reveal: s.live
       ? t(
           "Your claim is complete. Review the permit for this round in your wallet to see the allocation and refund.",
           "领取已完成。请核对钱包中的本轮读取授权，签名后查看分配和退款。",
         )
       : t(
-          "Open the sample receipt to check your allocation and refund.",
-          "打开示例回执，核对本次分配和退款。",
+          "See what you received. The public book still shows only the seats.",
+          "打开模拟回执核对分配和退款，公开认购簿仍只显示席位。",
         ),
     finished: t(
       "This wallet did not bid. Only participants can open their own receipts.",
@@ -282,7 +310,7 @@ function App() {
           </div>
         </div>
       </header>
-      <main className="frame">
+      <main className={!lab && !s.live ? "frame demo-page" : "frame"}>
         <div className="subbar">
           <div
             className="modes"
@@ -423,10 +451,20 @@ function App() {
                   </h1>
                   {!s.live && (
                     <p>
-                      {t(
-                        "Private bids. Equal access. One fair allocation.",
-                        "认购金额保密，按统一规则公平分配。",
-                      )}
+                      {receipt
+                        ? t(
+                            "Your fill is private. The seat list is public.",
+                            "回执显示你的份额，公开认购簿隐藏金额。",
+                          )
+                        : s.joined
+                          ? t(
+                              "Three sealed bids. One rule for all three seats.",
+                              "三笔认购已密封，三个席位按同一规则分配。",
+                            )
+                          : t(
+                              "Two bids are sealed. Take the last seat.",
+                              "前两笔认购金额保密，最后一席留给你。",
+                            )}
                     </p>
                   )}
                   <div className="stats">
@@ -453,9 +491,13 @@ function App() {
               </section>
               {s.live && s.addr && <RoundControls key={s.addr} s={s} t={t} />}
               <div className={s.live ? "grid live-workspace" : "grid"}>
-                <section className="panel bid">
+                <section
+                  className="panel bid"
+                  tabIndex={-1}
+                  aria-labelledby="bid-heading"
+                >
                   <div className="title">
-                    <h2>
+                    <h2 id="bid-heading">
                       {receipt
                         ? t("My receipt", "我的回执")
                         : s.live && !s.wallet
@@ -475,7 +517,7 @@ function App() {
                       {s.live ? "Zama FHE" : t("Simulation", "模拟环境")}
                     </span>
                   </div>
-                  {s.live && c && (s.joined || !s.closed) && (
+                  {(!s.live || (c && (s.joined || !s.closed))) && (
                     <Progress labels={steps} step={step} />
                   )}
                   {s.tx ? (
@@ -548,10 +590,28 @@ function App() {
                     </div>
                   ) : receipt ? (
                     <div className="results">
-                      <small>
-                        <CircleCheck />
-                        {t("Your allocation", "本次分配")}
-                      </small>
+                      <div className="between">
+                        <small>
+                          <CircleCheck />
+                          {t("Your allocation", "本次分配")}
+                        </small>
+                        {!s.live && (
+                          <button
+                            className="why-fill"
+                            aria-controls="demo-book"
+                            aria-expanded={showMath}
+                            onClick={() => {
+                              setMathOpen(!showMath);
+                              focusPanel("#demo-book");
+                            }}
+                          >
+                            <Calculator />
+                            {showMath
+                              ? t("Show public view", "看公开认购簿")
+                              : t("Why this fill?", "分配怎么算？")}
+                          </button>
+                        )}
+                      </div>
                       <strong>
                         {fmt(receipt.allocation)} <em>NOVA</em>
                       </strong>
@@ -582,58 +642,86 @@ function App() {
                     </div>
                   )}
                   {s.live && <RoundHint t={t} s={s} />}
-                  {/* A press that starts on Refresh must never finish on Submit
-                      if a background read changes the action mid-gesture. */}
-                  <button
-                    key={
-                      s.live
-                        ? s.tx
-                          ? "recheck"
-                          : s.stale
-                            ? "refresh"
-                            : action
-                        : "local"
+                  <div
+                    className={
+                      !s.live && preview ? "demo-actions" : "single-action"
                     }
-                    className="primary"
-                    disabled={
-                      !!s.busy ||
-                      (!s.tx &&
-                        !s.stale &&
-                        ((preview && !s.valid) || action === "finished"))
-                    }
-                    onClick={(event) => {
-                      if (s.live && event.detail > 1) return;
-                      if (s.tx) return s.run("recheck");
-                      if (action === "connect") return wallets.start();
-                      if (s.live && s.receipt) return s.hide();
-                      if (s.stale) return s.run("refresh");
-                      return s.run();
-                    }}
                   >
-                    {s.busy ? (
-                      <RefreshCw className="spin" />
-                    ) : s.tx || s.stale ? (
-                      <RefreshCw />
-                    ) : receipt ? (
-                      s.live ? (
-                        <EyeOff />
-                      ) : (
-                        <RotateCcw />
-                      )
-                    ) : action === "reveal" ? (
-                      <Eye />
-                    ) : action === "join" ? (
-                      <LockKeyhole />
-                    ) : (
-                      <ArrowRight />
+                    {!s.live && preview && (
+                      <button
+                        className="instant"
+                        disabled={!s.valid || !!s.busy}
+                        onClick={() => {
+                          s.showLocalReceipt();
+                          focusPanel(".demo-page .bid");
+                        }}
+                      >
+                        <Zap />
+                        {t("Instant receipt", "一键看回执")}
+                      </button>
                     )}
-                    {s.busy ||
-                      (s.tx
-                        ? t("Check transaction", "重新核对交易")
-                        : s.stale
-                          ? t("Refresh round", "刷新轮次")
-                          : labels[action])}
-                  </button>
+                    {/* A press that starts on Refresh must never finish on Submit
+                      if a background read changes the action mid-gesture. */}
+                    <button
+                      key={
+                        s.live
+                          ? s.tx
+                            ? "recheck"
+                            : s.stale
+                              ? "refresh"
+                              : action
+                          : "local"
+                      }
+                      className="primary"
+                      disabled={
+                        !!s.busy ||
+                        (!s.tx &&
+                          !s.stale &&
+                          ((preview && !s.valid) || action === "finished"))
+                      }
+                      onClick={(event) => {
+                        if (s.live && event.detail > 1) return;
+                        if (s.tx) return s.run("recheck");
+                        if (action === "connect") return wallets.start();
+                        if (s.live && s.receipt) return s.hide();
+                        if (s.stale) return s.run("refresh");
+                        if (
+                          !s.live &&
+                          (action === "reveal" || action === "done")
+                        )
+                          focusPanel(".demo-page .bid");
+                        return s.run();
+                      }}
+                    >
+                      {s.busy ? (
+                        <RefreshCw className="spin" />
+                      ) : s.tx || s.stale ? (
+                        <RefreshCw />
+                      ) : receipt ? (
+                        s.live ? (
+                          <EyeOff />
+                        ) : (
+                          <RotateCcw />
+                        )
+                      ) : action === "reveal" ? (
+                        <Eye />
+                      ) : action === "join" ? (
+                        s.live ? (
+                          <LockKeyhole />
+                        ) : (
+                          <ListOrdered />
+                        )
+                      ) : (
+                        <ArrowRight />
+                      )}
+                      {s.busy ||
+                        (s.tx
+                          ? t("Check transaction", "重新核对交易")
+                          : s.stale
+                            ? t("Refresh round", "刷新轮次")
+                            : labels[action])}
+                    </button>
+                  </div>
                   {s.error && (
                     <p className="error" role="alert">
                       {s.error}
@@ -688,85 +776,122 @@ function App() {
                 {s.live && !s.wallet ? (
                   <PublicRoundPanel t={t} addr={s.addr} open={s.inspect} />
                 ) : (
-                  <section className="panel book">
+                  <section
+                    className="panel book"
+                    tabIndex={-1}
+                    id={s.live ? undefined : "demo-book"}
+                    aria-labelledby="book-heading"
+                  >
                     <div className="title">
-                      <h2>{t("Public order book", "公开认购簿")}</h2>
-                      <span className="counter">
-                        <UsersRound />
-                        {s.live && !c ? "–" : s.players.length}/3
-                      </span>
+                      <h2 id="book-heading">
+                        {showMath
+                          ? t("Sample math", "模拟分配明细")
+                          : t("Public order book", "公开认购簿")}
+                      </h2>
+                      {canExplain ? (
+                        <button
+                          className="math-toggle"
+                          aria-pressed={showMath}
+                          onClick={() => {
+                            setMathOpen(!showMath);
+                          }}
+                        >
+                          {showMath ? (
+                            <>
+                              <LockKeyhole />
+                              {t("Public view", "公开视角")}
+                            </>
+                          ) : (
+                            <>
+                              <Calculator />
+                              {t("Show math", "查看明细")}
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <span className="counter">
+                          <UsersRound />
+                          {s.live && !c ? "–" : s.players.length}/3
+                        </span>
+                      )}
                     </div>
                     {s.live && c && <BlockStatus s={s} t={t} />}
-                    <div className="seats">
-                      {[0, 1, 2].map((i) => {
-                        const player = s.players[i];
-                        const example = s.live && s.guided && i < 2;
-                        const mine = s.live
-                          ? player === s.wallet?.account && !!player
-                          : i === 2;
-                        const pending = mine && !player;
-                        return (
-                          <div
-                            key={i}
-                            className={
-                              "seat " +
-                              (mine ? "mine " : "") +
-                              (!player ? "vacant" : "")
-                            }
-                          >
-                            <i className={"avatar a" + i}>
-                              {pending ? (
-                                <Fingerprint />
-                              ) : !player ? (
-                                <UsersRound />
-                              ) : i === 0 ? (
-                                <OrbitIcon />
-                              ) : i === 1 ? (
-                                <Rows3 />
-                              ) : (
-                                <Activity />
-                              )}
-                            </i>
-                            <span>
-                              {example
-                                ? t("Public example", "公开样例") +
-                                  " 0" +
-                                  (i + 1)
-                                : player
-                                  ? s.live
-                                    ? short(player)
-                                    : demoNames[i]
-                                  : pending
-                                    ? t("Your seat", "你的席位")
-                                    : s.live && !c
-                                      ? t("Not loaded", "待加载")
-                                      : s.live && s.closed
-                                        ? t("Closed seat", "已关闭")
-                                        : t("Open seat", "空余席位")}
-                              {player && mine && s.live ? (
-                                <em> · {self}</em>
-                              ) : null}
-                            </span>
-                            <span className={example ? "sample-amount" : "end"}>
-                              {example ? (
-                                fmt(i === 0 ? 600 : 2400) +
-                                " " +
-                                t("credits", "积分")
-                              ) : player ? (
-                                <>
-                                  <LockKeyhole />
-                                  ••••••
-                                </>
-                              ) : pending ? (
-                                t("Awaiting bid", "等待认购")
-                              ) : (
-                                "—"
-                              )}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    {showMath ? (
+                      <DemoMath bids={s.sample} t={t} />
+                    ) : (
+                      <div className="seats">
+                        {[0, 1, 2].map((i) => {
+                          const player = s.players[i];
+                          const example = s.live && s.guided && i < 2;
+                          const mine = s.live
+                            ? player === s.wallet?.account && !!player
+                            : i === 2;
+                          const pending = mine && !player;
+                          return (
+                            <div
+                              key={i}
+                              className={
+                                "seat " +
+                                (mine ? "mine " : "") +
+                                (!player ? "vacant" : "")
+                              }
+                            >
+                              <i className={"avatar a" + i}>
+                                {pending ? (
+                                  <Fingerprint />
+                                ) : !player ? (
+                                  <UsersRound />
+                                ) : i === 0 ? (
+                                  <OrbitIcon />
+                                ) : i === 1 ? (
+                                  <Rows3 />
+                                ) : (
+                                  <Activity />
+                                )}
+                              </i>
+                              <span>
+                                {example
+                                  ? t("Public example", "公开样例") +
+                                    " 0" +
+                                    (i + 1)
+                                  : player
+                                    ? s.live
+                                      ? short(player)
+                                      : demoNames[i]
+                                    : pending
+                                      ? t("Your seat", "你的席位")
+                                      : s.live && !c
+                                        ? t("Not loaded", "待加载")
+                                        : s.live && s.closed
+                                          ? t("Closed seat", "已关闭")
+                                          : t("Open seat", "空余席位")}
+                                {player && mine && s.live ? (
+                                  <em> · {self}</em>
+                                ) : null}
+                              </span>
+                              <span
+                                className={example ? "sample-amount" : "end"}
+                              >
+                                {example ? (
+                                  fmt(i === 0 ? 600 : 2400) +
+                                  " " +
+                                  t("credits", "积分")
+                                ) : player ? (
+                                  <>
+                                    <LockKeyhole />
+                                    ••••••
+                                  </>
+                                ) : pending ? (
+                                  t("Awaiting bid", "等待认购")
+                                ) : (
+                                  "—"
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                     {s.live ? (
                       <>
                         {s.confirmed.length > 0 ? (
@@ -793,6 +918,15 @@ function App() {
                       </>
                     ) : (
                       <>
+                        {!showMath && (
+                          <div className="demo-privacy">
+                            <LockKeyhole />
+                            {t(
+                              "Seats and timing are public. Bid sizes stay hidden.",
+                              "席位与参与时间公开，认购金额保密。",
+                            )}
+                          </div>
+                        )}
                         <button
                           className="open-experiment"
                           onClick={() => goTop("compare")}
@@ -814,7 +948,6 @@ function App() {
                           </span>
                           <ChevronRight />
                         </button>
-                        <Progress labels={steps} step={step} />
                       </>
                     )}
                     <button className="explain" onClick={() => setHelp(true)}>

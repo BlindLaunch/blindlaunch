@@ -2,6 +2,8 @@
 
 **Would you take the last seat if you needed at least 1,100 units?**
 
+For a quick walkthrough, choose **Instant receipt** on the home page. With the default bid of 1,800, you get 1,200 NOVA and 600 credits back. **Why this fill?** shows how the local example divides the supply. **Public view** hides the amounts again. The **Step by step** path uses the same local calculation.
+
 1. Open **Why privacy?** and pick a target of 1,100. You request 1,800 in each round. Even if someone revealed aggregate demand, you could not tell which meets your target.
 2. **Reveal examples.** In A the first bidder needs only 600. The two larger orders split 2,400. In B all three orders exceed 1,000. The last bidder gets 1,200 in A and 1,000 in B. A visible book lets them decide after learning everyone else's orders.
 3. **Try the local chart.** With a 1,100 target, select **Hit target** to set the first bid to 800, then press **+** once. Your fill drops from 1,100 to 1,099. Try that split in the demo and check the refund of 701. The chart counts 2,999 ordered, positive integer splits of 3,000 credits. These counts do not estimate bidder behavior.

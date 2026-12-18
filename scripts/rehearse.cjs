@@ -401,7 +401,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
 
   async function revealExample(c) {
     for (const step of [
-      "Simulate sealed bid",
+      "Step by step",
       "Settle round",
       "Claim allocation",
       "Reveal my receipt",
@@ -568,13 +568,135 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
   });
 
+  it("matches an instant receipt to a full local round and hides the sample math again", async () => {
+    const c = await client(0, origin + "/#simulation", true);
+    const { page } = c;
+    await page.setViewportSize({ width: 375, height: 667 });
+    const instant = page.locator(".instant");
+    const input = page.locator("#amount");
+    for (const value of ["", "0", "-4", "3001", "1.5", "1e3"]) {
+      await input.fill(value);
+      assert.ok(await instant.isDisabled());
+      assert.ok(await page.locator(".bid .primary").isDisabled());
+    }
+    await input.fill("1973");
+    const button = await instant.boundingBox();
+    assert.ok(button.y + button.height <= 667);
+    await instant.click();
+    const result = await page.locator(".reconciled").innerText();
+    assert.match(result, /1,200 \+ 773 = 1,973/);
+    assert.equal(await page.locator(".bid .timeline .past").count(), 4);
+    assert.equal(await page.locator(".book .seat .end svg").count(), 3);
+    assert.equal(await page.locator(".demo-math").count(), 0);
+    await page.locator(".why-fill").click();
+    await page.locator("#demo-book:focus").waitFor();
+    const cells = page.locator(".demo-math tbody td");
+    assert.deepEqual(await cells.allTextContents(), [
+      "600",
+      "600",
+      "0",
+      "2,400",
+      "1,200",
+      "1,200",
+      "1,973",
+      "1,200",
+      "773",
+    ]);
+    await page.locator(".math-toggle").click();
+    assert.equal(await cells.count(), 0);
+    assert.doesNotMatch(
+      await page.locator(".book").innerText(),
+      /1,973|2,400|1,200/,
+    );
+    await click(c, "Run again");
+    assert.equal(await input.inputValue(), "1973");
+    assert.equal(await revealExample(c), result);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+    assert.equal(c.decryptions, 0);
+  });
+
+  it("explains the unissued unit and underfilled supply with the same math as the calculator", async () => {
+    const c = await client(0, origin + "/#simulation", true);
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 760 });
+    for (const [index, issued, left, fill, refund] of [
+      [3, "2,999", "1", "1,000", "2,000"],
+      [1, "1,100", "1,900", "400", "0"],
+      [2, "3,000", "0", "1,000", "2,000"],
+    ]) {
+      await page.locator(".book .explain").click();
+      await page.locator(".lab-presets button").nth(index).click();
+      const explanation = await page.locator(".lab-output p").innerText();
+      await page.locator("dialog.lab .primary").click();
+      await page.locator(".instant").click();
+      await page.locator(".math-toggle").click();
+      assert.deepEqual(await page.locator(".demo-sum b").allTextContents(), [
+        issued,
+        left,
+      ]);
+      assert.deepEqual(
+        (
+          await page.locator(".demo-math tr:last-child td").allTextContents()
+        ).slice(-2),
+        [fill, refund],
+      );
+      assert.equal(await page.locator(".demo-math p").innerText(), explanation);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    assert.equal(c.requests, 0);
+  });
+
+  it("resumes the local demo across testnet visits without copying any wallet input or receipt", async () => {
+    const c = await client(0, origin + "/#simulation", true);
+    const { page } = c;
+    const mode = page.locator(".modes button");
+    await page.locator("#amount").fill("1793");
+    await click(c, "Step by step");
+    await mode.last().click();
+    await mode.first().click();
+    assert.equal(c.requests, 0);
+    for (const step of [
+      "Settle round",
+      "Claim allocation",
+      "Reveal my receipt",
+    ])
+      await click(c, step);
+    const receipt = await page.locator(".reconciled").innerText();
+    assert.match(receipt, /1,200 \+ 593 = 1,793/);
+    await page.locator(".why-fill").click();
+    await mode.last().click();
+    assert.equal(
+      await page.locator(".instant,.demo-math,.reconciled").count(),
+      0,
+    );
+    await click(c, "Connect wallet");
+    await deploy(c, false);
+    assert.notEqual(await page.locator("#amount").inputValue(), "1793");
+    await page.locator("#amount").fill("2178");
+    const writes = c.writes;
+    await mode.first().click();
+    assert.equal(await page.locator(".reconciled").innerText(), receipt);
+    assert.equal(await page.locator(".demo-math").count(), 0);
+    assert.ok(!page.url().includes("sale="));
+    assert.doesNotMatch(await page.locator("body").innerText(), /2,178|2178/);
+    assert.equal(c.writes, writes);
+    await page.reload();
+    assert.equal(await page.locator(".reconciled").count(), 0);
+    assert.equal(await page.locator("#amount").inputValue(), "1800");
+  });
+
   it("shows an offline receipt for a custom bid without touching the wallet or tab journal", async () => {
     const c = await client(0, origin + "/#simulation", true);
     const { page } = c;
     await page.setViewportSize({ width: 320, height: 800 });
     await page.locator("#amount").fill("1973");
     for (const step of [
-      "Simulate sealed bid",
+      "Step by step",
       "Settle round",
       "Claim allocation",
       "Reveal my receipt",

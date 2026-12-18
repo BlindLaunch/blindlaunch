@@ -1,0 +1,379 @@
+.single-action {
+  display: contents;
+}
+.demo-page .timeline {
+  margin: 18px 0 0;
+}
+.demo-page .form {
+  margin: 19px 0 22px;
+}
+.demo-page .results .between:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.demo-page .panel:focus-visible {
+  outline: 2px solid #6eedc5;
+  outline-offset: 3px;
+}
+.demo-actions {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  gap: 12px;
+}
+.demo-actions .primary,
+.instant {
+  font-size: 15px;
+  font-weight: 750;
+  border-radius: 11px;
+  height: 50px;
+}
+.demo-actions .primary {
+  background: #122324;
+  border: 1px solid #2e5349;
+  color: var(--mint);
+}
+.demo-actions .primary:hover:enabled {
+  background: #1b3634;
+}
+.instant,
+.instant:hover:enabled {
+  background: var(--mint);
+  color: #06251e;
+}
+.instant:hover:enabled {
+  background: #acffe1;
+}
+.instant svg {
+  fill: currentColor;
+}
+.demo-privacy {
+  display: flex;
+  align-items: center;
+  color: #a2b4c6;
+  gap: 7px;
+  line-height: 1.5;
+  font-size: 12px;
+  margin: 0 0 18px;
+}
+.demo-privacy svg {
+  width: 14px;
+  height: 14px;
+}
+.math-toggle,
+.why-fill {
+  font-size: 13px;
+  color: var(--mint);
+  gap: 5px;
+  min-height: 30px;
+}
+.math-toggle {
+  border-radius: 9px;
+  background: #132928;
+  border: 1px solid #28443f;
+  padding: 5px 10px;
+}
+.math-toggle:hover:enabled {
+  background: #193b37;
+}
+.why-fill:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.math-toggle svg,
+.why-fill svg {
+  width: 15px;
+}
+.demo-math {
+  --seat-a: #baa5ff;
+  --seat-b: #80c2ff;
+  font-variant-numeric: tabular-nums;
+  margin: 16px 0;
+  flex: 1;
+}
+.supply-bar {
+  display: flex;
+  overflow: hidden;
+  background: #303947;
+  border-radius: 7px;
+  height: 9px;
+  margin-bottom: 9px;
+}
+.supply-bar i:first-child,
+.demo-math tbody tr:first-child i {
+  background: var(--seat-a);
+}
+.supply-bar i:nth-child(2),
+.demo-math tbody tr:nth-child(2) i {
+  background: var(--seat-b);
+}
+.supply-bar i:last-child,
+.demo-math tbody tr:last-child i {
+  background: var(--mint);
+}
+.demo-math table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font: 550 15px var(--number);
+}
+.demo-math caption {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.demo-math tbody th i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+.demo-math th:first-child {
+  text-align: left;
+}
+.demo-math th,
+.demo-math td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.demo-math thead th,
+.demo-math tbody th {
+  font-family: "Manrope Variable", "Microsoft YaHei UI", sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+}
+.demo-math thead th {
+  font-size: 12px;
+  color: #b3c1d2;
+}
+.demo-math tbody tr:last-child {
+  color: var(--mint);
+}
+.demo-sum {
+  display: flex;
+  gap: 18px;
+  font-size: 12px;
+  color: #b5c2d1;
+  margin: 10px 0;
+}
+.demo-sum b {
+  font: 600 14px var(--number);
+  color: var(--ink);
+  margin-left: 4px;
+}
+.demo-math p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #bfd0dd;
+  margin: 0;
+}
+@media (min-width: 801px) and (max-height: 940px) {
+  .demo-page .subbar {
+    margin: 17px 0 14px;
+  }
+  .demo-page .description {
+    padding: 26px 34px;
+  }
+  .demo-page .stats {
+    margin-top: 21px;
+  }
+  .demo-page .grid {
+    margin-top: 16px;
+  }
+  .demo-page .panel {
+    padding: 21px 24px;
+  }
+  .demo-page .seat {
+    height: 52px;
+  }
+  .demo-page .explain {
+    padding-top: 13px;
+  }
+}
+@media (min-width: 801px) and (max-height: 810px) {
+  .demo-page .description {
+    padding: 18px 30px;
+  }
+  .demo-page h1 {
+    font-size: 43px;
+    margin: 9px 0 6px;
+  }
+  .demo-page .stats {
+    margin-top: 14px;
+  }
+  .demo-page .stats strong {
+    font-size: 21px;
+  }
+  .demo-page .panel {
+    padding: 16px 22px;
+  }
+  .demo-page .timeline {
+    margin-top: 12px;
+  }
+  .demo-page .form {
+    margin: 14px 0;
+  }
+  .demo-page .amount {
+    height: 56px;
+    margin: 9px 0;
+  }
+  .demo-page .estimate {
+    margin-top: 11px;
+  }
+  .demo-page .seat {
+    height: 46px;
+    padding: 7px 0;
+  }
+  .demo-page .seats {
+    margin: 6px 0 10px;
+  }
+  .demo-privacy,
+  .demo-page .open-experiment {
+    margin-bottom: 13px;
+  }
+  .demo-page .open-experiment {
+    padding: 10px 12px;
+  }
+  .demo-page .caption {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 960px) {
+  .demo-actions .primary,
+  .instant {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .demo-actions {
+    gap: 8px;
+  }
+}
+@media (max-width: 580px) {
+  .demo-actions .primary,
+  .instant {
+    height: 46px;
+  }
+  .demo-page .timeline {
+    margin-top: 15px;
+  }
+  .demo-page .form {
+    margin: 15px 0 17px;
+  }
+  .demo-page .estimate {
+    margin-top: 12px;
+  }
+  .demo-page .caption {
+    margin-top: 12px;
+  }
+  .demo-page .book .seat {
+    height: 51px;
+  }
+  .demo-page .seats {
+    margin: 12px 0;
+  }
+  .demo-math table {
+    font-size: 14px;
+  }
+  .math-toggle,
+  .why-fill {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .demo-actions .primary,
+  .instant {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .demo-actions svg,
+  .why-fill svg,
+  .math-toggle svg {
+    display: none;
+  }
+  .demo-math tbody th i {
+    margin-right: 4px;
+    width: 6px;
+    height: 6px;
+  }
+  .demo-math tbody th {
+    font-size: 12px;
+  }
+  .math-toggle {
+    padding: 4px 7px;
+  }
+  .demo-page .description {
+    padding-top: 18px;
+  }
+  .demo-page .stats {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .demo-page .bid {
+    padding: 15px 14px;
+  }
+  .demo-page .timeline {
+    margin-top: 10px;
+  }
+  .demo-page .description p {
+    font-size: 11px;
+  }
+}
+@media (min-width: 581px) and (max-width: 1024px) {
+  .demo-page .description p {
+    max-width: 51%;
+  }
+  .demo-page .hero canvas {
+    mask-image: linear-gradient(90deg, transparent, black 30%);
+  }
+}
+@media (min-width: 581px) and (max-width: 800px) {
+  .demo-page .stats {
+    gap: 16px;
+  }
+  .demo-page .stats > div + div {
+    padding-left: 16px;
+  }
+  .demo-page .hero canvas {
+    right: -12%;
+    mask-image: linear-gradient(90deg, transparent 5%, black 45%);
+  }
+}
+@media (max-width: 580px) and (max-height: 740px) {
+  .demo-page .description {
+    padding: 14px 15px;
+  }
+  .demo-page h1 {
+    margin: 10px 0 7px;
+  }
+  .demo-page .stats {
+    margin-top: 7px;
+    padding-top: 8px;
+  }
+  .demo-page .subbar {
+    margin: 10px 0;
+  }
+  .demo-page .grid {
+    margin-top: 10px;
+  }
+  .demo-page .bid {
+    padding: 12px 15px;
+  }
+  .demo-page .timeline {
+    margin-top: 9px;
+  }
+  .demo-page .amount {
+    height: 49px;
+    margin: 7px 0;
+  }
+  .demo-page .amount input {
+    font-size: 24px;
+  }
+  .demo-page .form {
+    margin: 11px 0;
+  }
+  .demo-page .estimate {
+    margin-top: 8px;
+  }
+}

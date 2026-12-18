@@ -36,6 +36,14 @@ export function useSale(t: (en: string, zh: string) => string) {
   const [input, setInput] = useState(String(examples[0][2]));
   const [sample, setSample] = useState<Bids>(examples[0]);
   const [receipt, setReceipt] = useState<Receipt>();
+  // Only a local example can be resumed. No wallet state or receipt is
+  // copied into the demo, persisted to browser storage or put in a URL.
+  const demo = useRef<{
+    sample: Bids;
+    input: string;
+    stage: number;
+    opened: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
@@ -79,7 +87,23 @@ export function useSale(t: (en: string, zh: string) => string) {
   }
   function toggle(goLive: boolean) {
     if (live !== goLive) {
+      if (!live) demo.current = { sample, input, stage, opened: !!receipt };
       reset();
+      if (!goLive && demo.current) {
+        const savedDemo = demo.current;
+        setSample(savedDemo.sample);
+        setInput(savedDemo.input);
+        setStage(savedDemo.stage);
+        if (savedDemo.opened)
+          setReceipt(
+            allocate([
+              savedDemo.sample[0],
+              savedDemo.sample[1],
+              Number(savedDemo.input),
+            ]).orders[2],
+          );
+        demo.current = null;
+      }
       setLive(goLive);
 
       history.replaceState(
@@ -310,6 +334,18 @@ export function useSale(t: (en: string, zh: string) => string) {
                   : joined
                     ? "waiting"
                     : "join";
+  function showLocalReceipt() {
+    if (
+      live ||
+      !valid ||
+      busy ||
+      active.current ||
+      (stage !== 0 && stage !== 3)
+    )
+      return;
+    setStage(3);
+    setReceipt(allocate([sample[0], sample[1], amount]).orders[2]);
+  }
   async function run(
     op: typeof action | "check" | "recheck" = action,
     selected?: BrowserWallet,
@@ -329,8 +365,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     const current = () => sequence.current === id;
     setError("");
     if (!live) {
-      if (op === "reveal")
-        setReceipt(allocate([sample[0], sample[1], amount]).orders[2]);
+      if (op === "reveal") showLocalReceipt();
       else if (op === "done") {
         // Replay the chosen public scenario with the same bids.
         setStage(0);
@@ -533,6 +568,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     },
     sample:
       !live && valid ? ([sample[0], sample[1], amount] as Bids) : examples[0],
+    showLocalReceipt,
     applySample(bids: Bids) {
       if (live || busy) return;
       reset();

@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, X, SlidersHorizontal } from "lucide-react";
 import { allocate, examples, supply, type Bids } from "./allocation.mts";
 import { fmt } from "./model";
 import "./lab.css";
+import { SplitReason } from "./DemoMath";
 
 type Props = {
   t: (english: string, chinese: string) => string;
@@ -15,7 +16,7 @@ export default function AllocationLab({ t, initial, close, apply }: Props) {
   const [bids, setBids] = useState<Bids>(initial);
   const [privacy, showPrivacy] = useState(false);
   const result = allocate(bids);
-  const { demand, total, unissued, participants, cap, remaining } = result;
+  const { demand, total, unissued } = result;
   const titles = [
     t("Launch", "默认"),
     t("Low demand", "需求较低"),
@@ -142,31 +143,7 @@ export default function AllocationLab({ t, initial, close, apply }: Props) {
               <b>{fmt(unissued)}</b>
             </div>
             <p>
-              {participants === 0
-                ? t(
-                    "All bids fit. Each seat gets its full request.",
-                    "总需求未超出供应，三笔认购均全额满足。",
-                  )
-                : participants === 3
-                  ? t(
-                      "All three bids exceed the equal share of 1,000. Each seat gets 1,000 NOVA.",
-                      "三笔认购都超过均分额度，每人分得 1,000 NOVA。",
-                    )
-                  : participants === 1
-                    ? t(
-                        `The two smaller bids are filled. The largest order gets the remaining ${fmt(cap)} NOVA.`,
-                        `两笔较小认购已满足，剩余 ${fmt(cap)} 份分给最大一笔认购。`,
-                      )
-                    : t(
-                        `The smallest bid is filled. The other two seats split ${fmt(remaining)} NOVA and get ${fmt(cap)} each.`,
-                        `先满足最小一笔认购，剩余 ${fmt(remaining)} 份由两席均分，每席 ${fmt(cap)} 份。`,
-                      )}
-              {participants > 0 &&
-                unissued > 0 &&
-                t(
-                  " One unit stays unissued to keep the split equal.",
-                  "为保持均分，余下 1 份不发行。",
-                )}
+              <SplitReason result={result} t={t} />
             </p>
           </div>
           {apply && (
