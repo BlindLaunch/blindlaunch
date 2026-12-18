@@ -142,8 +142,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         }
         if (method === "eth_getTransactionReceipt" && state.receiptOffline)
           throw Error("Temporary read failure");
-        if (method === "eth_getBlockByNumber" && state.blockOffline)
-          throw Error("Snapshot offline");
+        if (method === "eth_getBlockByNumber") {
+          state.blockReads = (state.blockReads ?? 0) + 1;
+          if (state.blockOffline) throw Error("Snapshot offline");
+        }
         if (method === "eth_getBalance" && state.lowBalance) return "0x1";
         if (method === "eth_call" && !params[0]?.to && state.wrongCode)
           return "0x01";
@@ -395,6 +397,175 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(observer.requests, 0);
     await button("Compare the two order books").click();
     assert.match(page.url(), /#compare$/);
+  });
+
+  async function revealExample(c) {
+    for (const step of [
+      "Simulate sealed bid",
+      "Settle round",
+      "Claim allocation",
+      "Reveal my receipt",
+    ])
+      await click(c, step);
+    return c.page.locator(".reconciled").innerText();
+  }
+
+  it("reveals only on demand, changes the target and carries B through replay", async () => {
+    const c = await client(0, origin + "/#simulation", true);
+    const { page } = c;
+    await page.locator(".open-experiment").click();
+    assert.match(page.url(), /#compare$/);
+    assert.equal(await page.locator(".compare-row .concealed").count(), 4);
+    assert.equal(await page.locator(".fill-plot").count(), 0);
+    await page.locator(".pair-intro .primary").click();
+    assert.match(
+      await page.locator(".explanation b").innerText(),
+      /Only A meets your target/i,
+    );
+    const count = page.locator(".split-context b");
+    assert.equal(await count.innerText(), "1,600 / 2,999");
+    for (const [index, met, qualify] of [
+      [0, "2,999", 2],
+      [2, "1,200", 1],
+      [3, "800", 0],
+    ]) {
+      await page.locator(".target-pick button").nth(index).click();
+      assert.equal(await count.innerText(), met + " / 2,999");
+      assert.equal(await page.locator(".book-decision .met").count(), qualify);
+      await page.locator(".match-target").click();
+      assert.match(
+        await page.locator(".axis-name .met").innerText(),
+        /Exact target/i,
+      );
+    }
+    await page.locator(".split-jump button").last().click();
+    await page.locator(".plot-readout .pair-action").click();
+    assert.match(
+      await page.locator(".description .kicker").innerText(),
+      /DEMO · B/,
+    );
+    assert.equal(await page.locator("#amount").inputValue(), "1800");
+    assert.match(await revealExample(c), /1,000 \+ 800 = 1,800/);
+    await click(c, "Run again");
+    assert.match(await revealExample(c), /1,000 \+ 800 = 1,800/);
+    await page.locator(".verify-next").click();
+    assert.match(page.url(), /#compare$/);
+    assert.equal(await count.innerText(), "800 / 2,999");
+    await page.locator(".book-decision button").first().click();
+    assert.match(await revealExample(c), /1,200 \+ 600 = 1,800/);
+    await page.locator(".verify-next").click();
+    assert.match(page.url(), /#verify$/);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("supports narrow charts, exact boundary steps and a matching custom receipt", async () => {
+    const c = await client(0, origin + "/#compare", true);
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.locator(".pair-intro .primary").click();
+    const plot = page.locator(".fill-plot");
+    const slider = plot.locator("input");
+    const nudge = page.locator(".plot-nudge button");
+    await slider.press("End");
+    assert.equal(await slider.inputValue(), "2999");
+    assert.ok(await nudge.last().isDisabled());
+    await slider.press("Home");
+    assert.ok(await nudge.first().isDisabled());
+    assert.match(await page.locator(".split-output").innerText(), /1,499/);
+    await plot.click();
+    assert.match(await page.locator(".split-output").innerText(), /1,000/);
+    await page.locator(".match-target").click();
+    assert.equal(await slider.inputValue(), "800");
+    assert.match(
+      await page.locator(".axis-name .met").innerText(),
+      /Exact target/i,
+    );
+    assert.match(await page.locator(".split-output").innerText(), /1,100/);
+    await nudge.last().click();
+    assert.equal(await slider.inputValue(), "801");
+    assert.match(
+      await page.locator(".axis-name .miss").innerText(),
+      /1 short/i,
+    );
+    assert.match(await page.locator(".split-output").innerText(), /1,099/);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.locator(".plot-readout .pair-action").click();
+    assert.match(
+      await page.locator(".description .kicker").innerText(),
+      /CUSTOM SAMPLE/i,
+    );
+    assert.match(await revealExample(c), /1,099 \+ 701 = 1,800/);
+    assert.match(
+      await page.locator(".verify-next").innerText(),
+      /standard examples/i,
+    );
+    await page.locator(".verify-next").click();
+    assert.equal(await slider.inputValue(), "801");
+    await nudge.first().click();
+    assert.equal(await slider.inputValue(), "800");
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("keeps local edits out of paired RPC calls and labels earlier results after a failure", async () => {
+    const c = await client(0, origin + "/#compare", true);
+    const { page } = c;
+    const probe = require("../artifacts/contracts/test/CallProbe.sol/CallProbe.json");
+    const calls = [];
+    let offline = false;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      if (offline) return route.abort();
+      const { id, method, params } = route.request().postDataJSON();
+      if (method === "eth_call") calls.push(params);
+      const result =
+        method === "eth_chainId"
+          ? "0x61"
+          : method === "eth_getBlockByNumber"
+            ? { number: "0x64", hash: "0x" + "b".repeat(64) }
+            : probe.deployedBytecode;
+      return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    });
+    const run = page.locator(".pair-run button.pair-action");
+    const status = page.locator(".pair-run [role=status]");
+    await run.click();
+    await status.waitFor();
+    assert.equal(calls.length, 2);
+    assert.ok(
+      calls.every(
+        ([tx, block]) => tx.data.startsWith(probe.bytecode) && block === "0x64",
+      ),
+    );
+    assert.notEqual(calls[0][0].data, calls[1][0].data);
+    await page.locator(".pair-intro .primary").click();
+    await page.locator(".fill-plot input").press("End");
+    await run.click();
+    await page
+      .locator(".pair-run [role=status] b:not(.older-report)")
+      .waitFor();
+    assert.deepEqual(calls.slice(2), calls.slice(0, 2));
+    const download = status.locator("a[download]");
+    const previous = await download.getAttribute("href");
+    offline = true;
+    await run.click();
+    await page.locator(".pair-run [role=alert]").waitFor();
+    assert.match(
+      await status.locator(".older-report").innerText(),
+      /Last successful check/i,
+    );
+    assert.equal(await download.getAttribute("href"), previous);
+    await page.locator(".inspect-trace").click();
+    assert.match(page.url(), /#trace$/);
+    assert.match(
+      await page.locator(".trace-source").innerText(),
+      /Saved example/,
+    );
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
   });
 
   it("shows an offline receipt for a custom bid without touching the wallet or tab journal", async () => {
@@ -930,6 +1101,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const { page } = c;
     await deploy(c, false);
     await page.locator("#amount").fill("1121");
+    const before = c.blockReads;
     c.blockOffline = true;
     await page.locator(".block-status button").click();
     await page.getByText(/Last known block/).waitFor();
@@ -941,6 +1113,30 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       .locator(".bid .primary")
       .filter({ hasText: "Encrypt & submit" })
       .waitFor();
+    assert.equal(await page.locator("#amount").inputValue(), "1121");
+    assert.equal(c.blockReads, before + 2);
+    assert.equal(c.writes, 1);
+
+    // The network can recover while the user is still pressing Refresh.
+    c.blockOffline = true;
+    await page.locator(".block-status button").click();
+    const primary = page.locator(".bid .primary");
+    await primary.filter({ hasText: "Refresh round" }).waitFor();
+    await primary.scrollIntoViewIfNeeded();
+    const rect = await primary.boundingBox();
+    const original = await primary.elementHandle();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.down();
+    c.blockOffline = false;
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await primary.filter({ hasText: "Encrypt & submit" }).waitFor();
+    assert.equal(
+      await original.evaluate((button) => button.isConnected),
+      false,
+    );
+    await page.mouse.up();
     assert.equal(await page.locator("#amount").inputValue(), "1121");
     assert.equal(c.writes, 1);
   });

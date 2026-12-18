@@ -1,0 +1,489 @@
+.open-experiment {
+  width: 100%;
+  padding: 12px 14px;
+  gap: 12px;
+  background: linear-gradient(112deg, #112b28 0%, #101f29 67%, #1e1d33);
+  border: 1px solid #294441;
+  border-radius: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  margin: 0 0 18px;
+}
+.open-experiment:hover {
+  border-color: #488576;
+}
+.open-experiment > svg:first-child {
+  color: var(--mint);
+  width: 20px;
+  height: 20px;
+}
+.open-experiment > svg:last-child {
+  margin-left: auto;
+  color: #b8bded;
+}
+.open-experiment small {
+  display: block;
+  margin: 4px 0 0;
+  color: #afc1ca;
+  font-size: 12px;
+  font-weight: 500;
+}
+.comparison .pair-intro h1 {
+  font-size: clamp(24px, 3vw, 36px);
+}
+.target-pick,
+.split-jump,
+.book-decision,
+.split-head,
+.split-context,
+.split-inputs,
+.split-output,
+.axis-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.target-pick {
+  margin-top: 16px;
+}
+.target-pick span {
+  font-size: 13px;
+  color: #bfd1db;
+  font-weight: 650;
+  margin-right: 4px;
+}
+.target-pick button,
+.split-jump button {
+  font: 550 14px var(--number);
+  height: 35px;
+  padding: 0 15px;
+  border-radius: 8px;
+  background: #101923;
+  color: #bacad9;
+  border: 1px solid #31404d;
+}
+.target-pick button:is([aria-pressed="true"], :hover),
+.split-jump button:is([aria-pressed="true"], :hover) {
+  color: var(--mint);
+  background: #153830;
+  border-color: #46947e;
+}
+.split-jump button:last-child:is([aria-pressed="true"], :hover) {
+  color: #c1bbff;
+  border-color: #706baf;
+  background: #282642;
+}
+.comparison .pair-books .panel {
+  background: linear-gradient(110deg, #111b23, #0e161e);
+}
+.comparison .pair-books .panel + .panel {
+  background: linear-gradient(110deg, #161928, #121522);
+}
+.comparison .pair-books .counter {
+  font-size: 13px;
+  font-weight: 500;
+}
+.comparison .compare-row .concealed {
+  width: 100%;
+}
+.book-decision {
+  justify-content: space-between;
+  margin-top: 13px;
+  gap: 4px 8px;
+}
+.book-decision span,
+.book-decision button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.axis-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.axis-name span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.axis-name svg {
+  width: 14px;
+  height: 14px;
+}
+.axis-name .met,
+.book-decision span.met {
+  color: var(--mint);
+}
+.axis-name .miss,
+.book-decision span.miss {
+  color: #ffbe91;
+}
+.book-decision button {
+  color: var(--accent);
+  padding: 7px 0;
+}
+.book-decision svg {
+  width: 15px;
+  height: 15px;
+}
+.comparison .explanation {
+  padding: 16px 22px;
+}
+.comparison .explanation small {
+  display: block;
+  color: #9aacbd;
+}
+.split-lab {
+  margin-bottom: 16px;
+  padding: 23px 28px;
+  gap: 20px;
+  background: linear-gradient(105deg, #0e1920, #10151d 80%);
+}
+.split-head {
+  justify-content: space-between;
+  gap: 15px;
+}
+.split-head .kicker {
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  margin-bottom: 8px;
+}
+.split-head > div:first-child {
+  flex: 1 1 400px;
+}
+.split-head p {
+  font-size: 13px;
+}
+.plot-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  gap: 32px;
+}
+.axis-name,
+.axis-line,
+.y-mark {
+  font-size: 12px;
+  color: #b4c4d5;
+  font-weight: 550;
+}
+.axis-line {
+  justify-content: space-between;
+  margin: 11px 10px 0 45px;
+}
+.plot-nudge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plot-nudge button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  background: #15272b;
+  border: 1px solid #29494b;
+  color: #86f8d3;
+}
+.plot-nudge button:hover:enabled {
+  background: #1c4140;
+}
+.plot-nudge button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.plot-nudge svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 360px) {
+  .axis-line {
+    gap: 2px;
+    margin-left: 38px;
+    margin-right: 0;
+  }
+  .plot-nudge {
+    gap: 4px;
+  }
+  .plot-nudge button {
+    width: 30px;
+  }
+}
+.axis-line span,
+.y-mark {
+  font: 500 12px var(--number);
+  font-variant-numeric: tabular-nums;
+}
+.fill-plot {
+  position: relative;
+  cursor: ew-resize;
+  user-select: none;
+  margin: 16px 10px 0 45px;
+  height: 145px;
+  background:
+    linear-gradient(#9cccee17 1px, transparent 1px),
+    linear-gradient(90deg, #9cccee10 1px, transparent 1px);
+  background-size:
+    100% 25%,
+    12.5% 100%;
+  border-bottom: 1px solid #486076;
+}
+.fill-plot:has(:focus-visible) {
+  outline: 2px solid var(--mint);
+  outline-offset: 7px;
+}
+.fill-plot svg,
+.fill-plot input {
+  padding: 0;
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.fill-plot svg {
+  overflow: visible;
+}
+.fill-plot input {
+  opacity: 0;
+}
+.y-mark {
+  position: absolute;
+  right: calc(100% + 9px);
+  transform: translateY(-50%);
+}
+.plot-goal {
+  width: 100%;
+  position: absolute;
+  border-top: 1px dashed #c8b8ff;
+}
+.plot-goal span {
+  position: absolute;
+  bottom: 5px;
+  right: 0;
+  background: #27233f;
+  color: #d4c9ff;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font: 600 12px var(--number);
+}
+.plot-cursor {
+  height: 100%;
+  border-left: 1px solid #84c7c2;
+  top: 0;
+  position: absolute;
+  pointer-events: none;
+}
+.plot-cursor i {
+  position: absolute;
+  left: -0.5px;
+  width: 15px;
+  height: 15px;
+  transform: translate(-50%, -50%);
+  border: 3px solid #87ffcf;
+  background: #0a181d;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 5px #75fdd224,
+    0 0 18px #7affcc77;
+}
+.plot-readout {
+  border: 1px solid #283a44;
+  background: #0a121a;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.split-inputs,
+.split-output {
+  justify-content: space-between;
+  color: #a5b7c5;
+  font-size: 12px;
+}
+.split-inputs b,
+.split-output strong {
+  display: block;
+  font: 600 16px var(--number);
+  color: var(--ink);
+  margin-top: 3px;
+}
+.split-output {
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.split-output strong {
+  color: var(--mint);
+  font-size: 21px;
+}
+.split-output span + span strong {
+  color: #c5b8ff;
+}
+.split-output em {
+  font-size: 12px;
+}
+.plot-readout .pair-action {
+  font-size: 13px;
+  height: 38px;
+  padding: 0 12px;
+  width: 100%;
+}
+.split-context {
+  border-top: 1px solid #253440;
+  padding-top: 15px;
+  gap: 9px 18px;
+  line-height: 1.6;
+  font-size: 13px;
+  color: #b7c6d4;
+}
+.split-context b {
+  font: 600 17px var(--number);
+  color: var(--mint);
+  white-space: nowrap;
+}
+.split-context span {
+  flex: 1 1 315px;
+}
+.comparison .pair-run {
+  gap: 12px 24px;
+}
+.pair-line .older-report {
+  color: #c2cedd;
+}
+.inspect-trace {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+  padding-top: 12px;
+  color: var(--mint);
+  border-top: 1px solid var(--line);
+}
+.inspect-trace svg {
+  width: 14px;
+}
+@media (max-width: 800px) {
+  .comparison .pair-intro {
+    gap: 14px;
+  }
+  .comparison .pair-intro > div,
+  .comparison .pair-run > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .split-lab {
+    padding: 18px;
+    gap: 17px;
+  }
+  .plot-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .split-jump {
+    width: 100%;
+  }
+  .split-jump button {
+    padding: 0 4px;
+    white-space: nowrap;
+    font-size: 13px;
+    flex: 1;
+  }
+  .comparison .explanation {
+    padding: 14px 16px;
+  }
+  .plot-readout {
+    padding: 14px;
+  }
+  .fill-plot {
+    height: 122px;
+  }
+  .axis-name,
+  .axis-line,
+  .y-mark {
+    font-size: 11px;
+  }
+  .target-pick {
+    gap: 6px;
+  }
+  .book-decision {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .book-decision button {
+    border: 1px solid #364653;
+    border-radius: 8px;
+    min-height: 34px;
+  }
+}
+@media (max-width: 600px) {
+  .target-pick {
+    margin-top: 11px;
+  }
+  .target-pick span {
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .target-pick button {
+    flex: 1;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  .comparison .pair-intro h1 {
+    font-size: 22px;
+    line-height: 1.22;
+  }
+  .comparison .pair-books .compare-row {
+    gap: 6px 3px;
+  }
+  .book-decision {
+    margin-top: 8px;
+    gap: 9px;
+  }
+  .book-decision span,
+  .book-decision button {
+    font-size: 12px;
+  }
+  .comparison .compare-total strong em {
+    font-size: 10px;
+  }
+  .plot-readout .pair-action {
+    font-size: 12px;
+  }
+  .comparison .pair-run h2,
+  .split-lab h2 {
+    font-size: 18px;
+  }
+  .split-lab {
+    padding: 16px 14px;
+  }
+  .split-inputs,
+  .split-output {
+    gap: 6px;
+  }
+  .plot-goal span {
+    font-size: 11px;
+  }
+  .comparison .pair-books h2 {
+    white-space: nowrap;
+  }
+  .open-experiment {
+    padding: 10px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .open-experiment small {
+    font-size: 11px;
+  }
+  .comparison .compare-row b {
+    white-space: nowrap;
+  }
+}

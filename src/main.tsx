@@ -36,6 +36,7 @@ import PublicRoundPanel from "./PublicRoundPanel";
 import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
+import { exampleName } from "./fillRange.mts";
 import { useWalletPicker } from "./WalletPicker";
 import TestnetSetup, { AccountDialog } from "./TestnetSetup";
 import "./setup.css";
@@ -116,8 +117,11 @@ function App() {
       dlg.current?.scrollTo(0, 0);
     } else dlg.current?.close();
   }, [help]);
-  const newSample =
-    !s.live && s.sample.some((n, i) => i < 2 && n !== examples[0][i]);
+  const demoRound = !s.live && s.valid ? exampleName(s.sample) : undefined;
+  function goTop(mode: Page) {
+    choose(mode);
+    window.scrollTo(0, 0);
+  }
   const self = t("You", "你");
   const labels = {
     connect: t("Connect wallet", "连接钱包"),
@@ -358,15 +362,22 @@ function App() {
           </span>
         </div>
         <Verifier t={t} visible={verify} />
-        <Comparison t={t} visible={compare} />
-        <Trace
+        <Comparison
           t={t}
-          visible={trace}
-          showBids={() => {
-            choose("compare");
-            window.scrollTo(0, 0);
+          visible={compare}
+          showTrace={() => goTop("trace")}
+          simulate={(bids) => {
+            s.applySample(bids);
+            goTop("simulation");
+            if (window.matchMedia("(pointer: fine)").matches)
+              requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLInputElement>("#amount")
+                  ?.focus({ preventScroll: true }),
+              );
           }}
         />
+        <Trace t={t} visible={trace} showBids={() => goTop("compare")} />
         {s.live && s.saved ? (
           <Recovery s={s} t={t} start={wallets.start} />
         ) : s.live && !s.addr ? (
@@ -397,11 +408,14 @@ function App() {
                     <span>
                       {s.live && s.guided
                         ? t("GUIDED DEMO", "单钱包演示")
-                        : newSample
-                          ? t("CUSTOM SAMPLE", "自选样例")
-                          : s.live
-                            ? t("TEST ROUND", "测试轮次")
-                            : t("LOCAL DEMO", "本地模拟")}
+                        : s.live
+                          ? t("TEST ROUND", "测试轮次")
+                          : demoRound
+                            ? t(
+                                "DEMO · " + demoRound,
+                                "本地模拟 · " + demoRound + " 轮",
+                              )
+                            : t("CUSTOM SAMPLE", "自选样例")}
                     </span>
                   </div>
                   <h1>
@@ -568,7 +582,18 @@ function App() {
                     </div>
                   )}
                   {s.live && <RoundHint t={t} s={s} />}
+                  {/* A press that starts on Refresh must never finish on Submit
+                      if a background read changes the action mid-gesture. */}
                   <button
+                    key={
+                      s.live
+                        ? s.tx
+                          ? "recheck"
+                          : s.stale
+                            ? "refresh"
+                            : action
+                        : "local"
+                    }
                     className="primary"
                     disabled={
                       !!s.busy ||
@@ -628,16 +653,22 @@ function App() {
                   {receipt && !s.live && (
                     <button
                       className="verify-next"
-                      onClick={() => {
-                        choose("verify");
-                        window.scrollTo(0, 0);
-                      }}
+                      onClick={() =>
+                        goTop(demoRound === "A" ? "verify" : "compare")
+                      }
                     >
-                      <Fingerprint />
-                      {t(
-                        "Verify the standard encrypted sample",
-                        "验证标准加密样例",
-                      )}
+                      {demoRound === "A" ? <Fingerprint /> : <Columns2 />}
+                      {demoRound === "A"
+                        ? t("Check encrypted sample A", "复核 A 轮加密样例")
+                        : demoRound === "B"
+                          ? t(
+                              "Compare A and B with encrypted examples",
+                              "对照并复核 A、B 加密样例",
+                            )
+                          : t(
+                              "Explore the two standard examples",
+                              "查看两组标准样例",
+                            )}
                       <ChevronRight />
                     </button>
                   )}
@@ -761,7 +792,30 @@ function App() {
                         )}
                       </>
                     ) : (
-                      <Progress labels={steps} step={step} />
+                      <>
+                        <button
+                          className="open-experiment"
+                          onClick={() => goTop("compare")}
+                        >
+                          <Columns2 />
+                          <span>
+                            <b>
+                              {t(
+                                "Same demand, different fills",
+                                "总需求相同，份额为什么不同？",
+                              )}
+                            </b>
+                            <small>
+                              {t(
+                                "Compare two rounds without a wallet",
+                                "对照 A、B 两轮 · 无需钱包",
+                              )}
+                            </small>
+                          </span>
+                          <ChevronRight />
+                        </button>
+                        <Progress labels={steps} step={step} />
+                      </>
                     )}
                     <button className="explain" onClick={() => setHelp(true)}>
                       <BadgeCheck />

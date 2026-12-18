@@ -266,7 +266,9 @@ export function useSale(t: (en: string, zh: string) => string) {
         loading = false;
       }
     };
-    reload();
+    // Load a newly selected round once. Ending a manual refresh or a
+    // transaction must not immediately issue a second snapshot request.
+    if (!chain && !refreshError) reload();
     const timer = setInterval(reload, 12000);
     const onVisible = () => {
       if (!document.hidden) reload();
@@ -277,7 +279,7 @@ export function useSale(t: (en: string, zh: string) => string) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [live, wallet, addr, busy, claimed]);
+  }, [live, wallet, addr, busy, claimed, !!chain, !!refreshError]);
   const action:
     | "connect"
     | "deploy"
@@ -329,8 +331,12 @@ export function useSale(t: (en: string, zh: string) => string) {
     if (!live) {
       if (op === "reveal")
         setReceipt(allocate([sample[0], sample[1], amount]).orders[2]);
-      else if (op === "done") reset();
-      else if (["join", "settle", "claim"].includes(op)) setStage((x) => x + 1);
+      else if (op === "done") {
+        // Replay the chosen public scenario with the same bids.
+        setStage(0);
+        setReceipt(undefined);
+      } else if (["join", "settle", "claim"].includes(op))
+        setStage((x) => x + 1);
       return;
     }
     const controller = new AbortController();
@@ -360,6 +366,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     const checking = op === "check" || op === "deploy";
     if (op === "recheck") setBusy(t("Checking receipt…", "正在核对交易回执…"));
     else if (checking) setBusy(t("Checking deployment…", "正在预检部署条件…"));
+    else if (reading) setBusy(t("Refreshing…", "刷新中…"));
     else ready();
     try {
       const api = await import("./chain");
@@ -435,7 +442,6 @@ export function useSale(t: (en: string, zh: string) => string) {
           if (current() && document.visibilityState !== "hidden")
             setReceipt(result);
         } else if (op === "refresh" || op === "waiting") {
-          setBusy(t("Refreshing…", "刷新中…"));
           await refresh();
         } else if (op === "join" || op === "settle" || op === "claim") {
           if (op === "join")

@@ -154,8 +154,8 @@ export default function AllocationLab({ t, initial, close, apply }: Props) {
                     )
                   : participants === 1
                     ? t(
-                        `The two smaller bids are filled. The last seat gets the remaining ${fmt(cap)} NOVA.`,
-                        `两笔较小认购已满足，剩余 ${fmt(cap)} 份分给最后一席。`,
+                        `The two smaller bids are filled. The largest order gets the remaining ${fmt(cap)} NOVA.`,
+                        `两笔较小认购已满足，剩余 ${fmt(cap)} 份分给最大一笔认购。`,
                       )
                     : t(
                         `The smallest bid is filled. The other two seats split ${fmt(remaining)} NOVA and get ${fmt(cap)} each.`,

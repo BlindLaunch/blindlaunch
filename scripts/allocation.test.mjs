@@ -1,3 +1,10 @@
+import {
+  enumerateFills,
+  exampleName,
+  pair,
+  splitAt,
+  targets,
+} from "../src/fillRange.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allocate, examples, supply } from "../src/allocation.mts";
@@ -68,4 +75,34 @@ test("ordered combinations across the rounding boundaries match the contract for
           assert.equal(row.allocation + row.credits, supply);
         }
       }
+});
+test("the last seat experiment counts ordered positive splits with equal demand, including exact thresholds", () => {
+  const result = enumerateFills();
+  assert.deepEqual(
+    [result.fills.length, result.distinct, result.min, result.max],
+    [2999, 500, 1000, 1499],
+  );
+  assert.deepEqual(
+    targets.map((n) => result.meeting(n)),
+    [2999, 1600, 1200, 800],
+  );
+  assert.equal(result.meeting(1500), 0);
+  assert.equal(result.meeting(1499), 4);
+  for (const [i, fill] of result.fills.entries()) {
+    const [a, b, c] = splitAt(i + 1);
+    assert.equal(a + b + c, 4800);
+    assert.equal(c, 1800);
+    assert.equal(fill, Math.floor((3000 - Math.min(a, b, 1000)) / 2));
+    assert.equal(result.fills.at(-1 - i), fill);
+  }
+});
+test("only exact inputs match A or B and invalid splits cannot enter a simulation", () => {
+  for (const [i, row] of pair.entries()) {
+    assert.deepEqual(splitAt(row[0]), row);
+    assert.equal(exampleName(row), i ? "B" : "A");
+  }
+  assert.equal(exampleName([600, 2400, 1700]), undefined);
+  assert.equal(exampleName([2400, 600, 1800]), undefined);
+  for (const n of [0, 3000, -1, 1500.1, NaN, Infinity])
+    assert.throws(() => splitAt(n));
 });

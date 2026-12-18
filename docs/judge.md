@@ -2,12 +2,13 @@
 
 **Would you take the last seat if you needed at least 1,100 units?**
 
-1. **Why privacy?** Look at the two sealed rounds. You request 1,800 in each. Even if someone revealed aggregate demand, you could not tell which meets your target.
+1. Open **Why privacy?** and pick a target of 1,100. You request 1,800 in each round. Even if someone revealed aggregate demand, you could not tell which meets your target.
 2. **Reveal examples.** In A the first bidder needs only 600. The two larger orders split 2,400. In B all three orders exceed 1,000. The last bidder gets 1,200 in A and 1,000 in B. A visible book lets them decide after learning everyone else's orders.
-3. **Check both rounds.** Two isolated read-only executions use one BSC Testnet block. Save the report and compare the two input hashes with `npm run compare`. Each successful execution covers three claims and checks permissions for twelve encrypted fields. Network time varies.
-4. **Access & gas → Run on BSC Testnet.** Inspect the permissions after bidding, settlement and claims. Look at the gas rows for A and B. In the saved example, all eight match despite different modeled fills. Fresh results show the block used. Network failure leaves the previous report labeled.
-5. **Verify FHE.** Replay one example and expand the access table. To create new proofs choose **Run encrypted check**. Fresh encryption can take several minutes.
-6. **Simulation → How it works.** Drag the three bids or try **Rounding**. Start the local simulation to check the third receipt.
+3. **Try the local chart.** With a 1,100 target, select **Hit target** to set the first bid to 800, then press **+** once. Your fill drops from 1,100 to 1,099. Try that split in the demo and check the refund of 701. The chart counts 2,999 ordered, positive integer splits of 3,000 credits. These counts do not estimate bidder behavior.
+4. **Check both rounds.** This replays the two fixed encrypted samples A and B only. Edits in the local chart stay in the browser. Two isolated read-only executions use one BSC Testnet block. Save the report and compare the two input hashes with `npm run compare`. Each successful execution covers three claims and checks permissions for twelve encrypted fields. Network time varies.
+5. **Access & gas → Run on BSC Testnet.** Inspect the permissions after bidding, settlement and claims. Look at the gas rows for A and B. In the saved example, all eight match despite different modeled fills. Fresh results show the block used. Network failure leaves the previous report labeled.
+6. **Verify FHE.** Replay one example and expand the access table. To create new proofs choose **Run encrypted check**. Fresh encryption can take several minutes.
+7. **Simulation → How it works.** Drag the three bids or try **Rounding**. Start the local simulation to check the third receipt.
 
 ## Evidence and limits
 
