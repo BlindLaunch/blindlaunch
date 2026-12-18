@@ -1,7 +1,7 @@
 import { getAddress, Interface, isHexString } from "ethers";
 import abi from "./saleBuild.mts";
 import { normalizeSale, readPublicRound } from "./publicRound.mts";
-import type { Reader } from "./replay.mts";
+import { atBlock, type Reader } from "./replay.mts";
 
 const contract = new Interface(abi.abi);
 const actions = ["deploy", "join", "settle", "claim"] as const;
@@ -120,13 +120,17 @@ export function parseJournals(texts: string[]): Bundle {
   return { address, transactions: [...refs.values()] };
 }
 
-export async function verifyJournal(
-  { address, transactions }: Bundle,
+type Reference = Pick<RecordLink, "action" | "hash"> & { block?: number };
+async function checkEntries(
+  address: string,
+  transactions: Reference[],
   reader: Reader,
+  source: "tab" | "export",
 ) {
   const round = await readPublicRound(address, reader);
   const checked = [];
   const seen = new Set<string>();
+  let account = "";
   for (const item of transactions) {
     const raw = (await reader.receipt(item.hash)) as RawReceipt;
     const { link, sender, seat } = confirmLink(
@@ -135,8 +139,14 @@ export async function verifyJournal(
       address,
       raw,
     );
-    if (link.block !== item.block || item.block > round.block)
+    if (
+      link.block > round.block ||
+      (source === "export" && link.block !== item.block)
+    )
       throw Error("BLOCK");
+    if (source === "tab" && account && sender !== account)
+      throw Error("OTHER_WALLET");
+    account = sender;
     const member = round.seats.find((s) => s.user === sender && !s.example);
     const personal = item.action === "join" || item.action === "claim";
     if (
@@ -151,6 +161,57 @@ export async function verifyJournal(
     seen.add(key);
     checked.push(link);
   }
+  return { round, checked, seen, account };
+}
+
+// Tab references carry no block or sender. Derive both from receipts and
+// verify the contract and its public state before displaying a continuation.
+export async function reviewSaved(
+  saved: { address: string; links: Reference[] },
+  signal: AbortSignal,
+) {
+  const address = normalizeSale(saved.address);
+  if (!saved.links.length || saved.links.length > 4) throw Error("BAD_FILE");
+  return atBlock(
+    signal,
+    async (reader) => {
+      const { round, checked, account } = await checkEntries(
+        address,
+        saved.links,
+        reader,
+        "tab",
+      );
+      const mine = round.seats.find((s) => s.user === account && !s.example);
+      return {
+        block: round.block,
+        transactions: checked,
+        account,
+        settled: round.settled,
+        joined: !!mine,
+        claimed: !!mine?.claimed,
+        full: round.seats.length === 3,
+        expired:
+          reader.timestamp !== undefined &&
+          round.deadline > 0 &&
+          reader.timestamp >= round.deadline,
+      };
+    },
+    undefined,
+    true,
+  );
+}
+export type SavedReview = Awaited<ReturnType<typeof reviewSaved>>;
+
+export async function verifyJournal(
+  { address, transactions }: Bundle,
+  reader: Reader,
+) {
+  const { round, checked, seen } = await checkEntries(
+    address,
+    transactions,
+    reader,
+    "export",
+  );
   const expected = [
     "deploy",
     "settle",

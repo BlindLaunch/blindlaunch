@@ -5,11 +5,13 @@ import { short } from "./model";
 export default function TransactionList({
   items,
   stored,
+  reviewed = false,
   address,
   t,
 }: {
   items: RecordLink[];
   stored: boolean;
+  reviewed?: boolean;
   address: string;
   t: (en: string, zh: string) => string;
 }) {
@@ -38,7 +40,10 @@ export default function TransactionList({
     <section className="tx-list">
       <div className="between">
         <b>
-          {t("Confirmed in this session", "本次操作已确认")} · {items.length}
+          {reviewed
+            ? t("Verified links", "已核对记录")
+            : t("Confirmed in this session", "本次操作已确认")}{" "}
+          · {items.length}
         </b>
         <a
           download={

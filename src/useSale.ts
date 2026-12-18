@@ -1,5 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { readRound, rememberRound } from "./tabRound";
+import {
+  readRound,
+  rememberRound,
+  publicLinks,
+  type TabRound,
+} from "./tabRound";
 import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
 import type { DeploymentQuote, Session, PendingTx } from "./chain";
@@ -51,6 +56,9 @@ export function useSale(t: (en: string, zh: string) => string) {
   const [saved, setSaved] = useState(() => readRound(initialAddress));
   const [stored, setStored] = useState(true);
   const [confirmed, record] = useState<RecordLink[]>([]);
+  // A provider event can arrive between the hash callback and the next render.
+  const interrupted = useRef<TabRound | undefined>(undefined);
+  const confirmedBlock = useRef(0);
   const active = useRef<AbortController | null>(null);
   const sequence = useRef(0);
   const rev = useRef(0);
@@ -115,13 +123,21 @@ export function useSale(t: (en: string, zh: string) => string) {
     }
   }
   function forget() {
+    interrupted.current = undefined;
+    confirmedBlock.current = 0;
     rememberRound("", []);
     setSaved(undefined);
     setStored(true);
     setError("");
   }
-  function disconnect() {
-    forget();
+  function disconnect(providerChanged = false) {
+    if (providerChanged && interrupted.current) {
+      // Preserve only public hints for an unresolved send. Never attach an old
+      // transaction to the newly selected account or silently request access.
+      setSaved(interrupted.current);
+      interrupted.current = undefined;
+      confirmedBlock.current = 0;
+    } else forget();
     if (live) reset();
     record([]);
     setPending(undefined);
@@ -131,8 +147,12 @@ export function useSale(t: (en: string, zh: string) => string) {
   useEffect(() => {
     if (!wallet) return;
     const w = wallet.wallet;
+    let detached = false;
     function changed() {
-      disconnect();
+      // A single network change can also emit accountsChanged and disconnect.
+      if (detached) return;
+      detached = true;
+      disconnect(true);
     }
     w?.on?.("accountsChanged", changed);
     w?.on?.("chainChanged", changed);
@@ -217,6 +237,11 @@ export function useSale(t: (en: string, zh: string) => string) {
         "The transaction reverted. Refresh before trying again.",
         "交易执行失败。请刷新链上状态后再操作。",
       );
+    if (reason === "BEHIND")
+      return t(
+        "The node has not caught up with your transaction. Refresh to check again.",
+        "节点还未同步到交易所在区块，请稍后刷新核对。",
+      );
     if (reason === "PENDING")
       return t(
         "The transaction is still pending. Check again shortly.",
@@ -229,7 +254,12 @@ export function useSale(t: (en: string, zh: string) => string) {
       );
     if (reason === "FUNDS" || errObj.code === "INSUFFICIENT_FUNDS")
       return t("You need test BNB for gas.", "请准备测试网 tBNB 支付 Gas。");
-    if (reason === "ROUND_CHANGED" || reason === "NOT_CLAIMED")
+    if (reason === "ROUND_CHANGED")
+      return t(
+        "Round state changed. No transaction was sent. Review the updated round.",
+        "轮次状态已变化，本次未发送交易。请查看更新后的轮次。",
+      );
+    if (reason === "NOT_CLAIMED")
       return t(
         "Round state changed. Refresh before requesting a wallet action.",
         "轮次状态已变化，请刷新后再操作。",
@@ -271,6 +301,7 @@ export function useSale(t: (en: string, zh: string) => string) {
       return;
     }
     if (id === rev.current) {
+      if (result.block < confirmedBlock.current) throw Error("BEHIND");
       setChain(result);
       setRefreshError("");
     }
@@ -380,6 +411,8 @@ export function useSale(t: (en: string, zh: string) => string) {
     let reading = op === "refresh" || op === "waiting";
     const confirmedTx = (link: RecordLink) => {
       if (current()) {
+        interrupted.current = undefined;
+        confirmedBlock.current = Math.max(confirmedBlock.current, link.block);
         record((rows) =>
           rows.some((row) => row.hash === link.hash) ? rows : [...rows, link],
         );
@@ -390,6 +423,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     const report = (tx: PendingTx) => {
       if (current()) {
         submitted = tx;
+        interrupted.current = publicLinks(tx.address, [...confirmed, tx]);
         setStored(rememberRound(tx.address, [...confirmed, tx]));
         setPending(tx);
         setBusy(t("Confirming…", "等待区块确认…"));
@@ -416,6 +450,11 @@ export function useSale(t: (en: string, zh: string) => string) {
             api.restoreRound(w, saved, controller.signal),
           );
           if (!current()) return;
+          interrupted.current = undefined;
+          confirmedBlock.current = Math.max(
+            0,
+            ...recovered.links.map((link) => link.block),
+          );
           setSaved(undefined);
           record(recovered.links);
           setAddr(recovered.address);
@@ -518,6 +557,7 @@ export function useSale(t: (en: string, zh: string) => string) {
             (replaced && failed?.cancelled) ||
             (e as Error)?.message === "REVERTED")
         ) {
+          interrupted.current = undefined;
           setPending(undefined);
           setStored(rememberRound(addr, confirmed));
           setError(replaced ? message(e) : message(Error("REVERTED")));
@@ -532,6 +572,17 @@ export function useSale(t: (en: string, zh: string) => string) {
               "暂时无法确认交易，请核对下方交易记录，无需重新发送。",
             ),
           );
+        } else if ((e as Error)?.message === "ROUND_CHANGED" && !submitted) {
+          setBusy(t("Updating round…", "正在更新轮次…"));
+          try {
+            await refresh();
+            if (current()) setError(message(e));
+          } catch (readError) {
+            if (current()) {
+              setError("");
+              setRefreshError(message(readError));
+            }
+          }
         } else setError(message(e));
       }
     } finally {
@@ -593,7 +644,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     clearAddress,
     chain,
     refresh,
-    disconnect,
+    disconnect: () => disconnect(),
     players,
     joined,
     settled,

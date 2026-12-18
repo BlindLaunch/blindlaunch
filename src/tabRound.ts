@@ -10,6 +10,12 @@ export type TabRound = {
 
 // Store public references for one round in this tab. Never serialize a session,
 // a wallet, form data, ciphertexts, a permit, or any receipt values.
+export function publicLinks(
+  address: string,
+  refs: (RecordLink | PendingTx)[],
+): TabRound {
+  return { address, links: refs.map(({ action, hash }) => ({ action, hash })) };
+}
 export function rememberRound(
   address: string,
   refs: (RecordLink | PendingTx)[],
@@ -17,13 +23,7 @@ export function rememberRound(
   try {
     if (!refs.length) sessionStorage.removeItem(key);
     else
-      sessionStorage.setItem(
-        key,
-        JSON.stringify({
-          address,
-          links: refs.map(({ action, hash }) => ({ action, hash })),
-        }),
-      );
+      sessionStorage.setItem(key, JSON.stringify(publicLinks(address, refs)));
     return true;
   } catch {
     return false;

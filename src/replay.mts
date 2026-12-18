@@ -102,6 +102,12 @@ async function read(
   });
   if (!response.ok) throw Error("RPC");
   const msg = await response.json();
+  if (
+    method === "eth_getTransactionReceipt" &&
+    msg?.result === null &&
+    !msg.error
+  )
+    throw Error("NO_RECEIPT");
   if (msg?.error || msg?.result == null)
     throw Error(
       msg?.error?.code === 3 ||
@@ -138,10 +144,11 @@ async function useHost<T>(
 export async function availableRPC(signal: AbortSignal) {
   return useHost(async (host) => host, signal);
 }
-type Header = { number: string; hash: string };
+type Header = { number: string; hash: string; timestamp?: string };
 type ReadTx = { data: string; from?: string; to?: string; value?: string };
 export type Reader = {
   block: number;
+  timestamp?: number;
   blockHash: string;
   call: (tx: ReadTx) => Promise<string>;
   estimateGas: (tx: ReadTx) => Promise<unknown>;
@@ -172,6 +179,12 @@ export async function atBlock<T>(
       throw Error("RPC");
     const reader: Reader = {
       block: Number(header.number),
+      timestamp:
+        typeof header.timestamp === "string" &&
+        /^0x[0-9a-f]+$/i.test(header.timestamp) &&
+        Number.isSafeInteger(Number(header.timestamp))
+          ? Number(header.timestamp)
+          : undefined,
       blockHash: header.hash,
       receipt: (hash) =>
         read(host, "eth_getTransactionReceipt", [hash], signal),

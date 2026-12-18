@@ -249,6 +249,31 @@ function CopyAccount({ account, t }: { account: string; t: Translate }) {
   );
 }
 
+export function PendingLink({ s, t }: Props) {
+  if (!s.tx) return null;
+  return (
+    <>
+      <a
+        className="hash"
+        href={testnet.explorer + "tx/" + s.tx}
+        target="_blank"
+        rel="noreferrer"
+        title={s.tx}
+      >
+        {t("Review transaction", "核对交易")} {short(s.tx)} <ArrowUpRight />
+      </a>
+      {!s.stored && (
+        <p role="alert" className="storage-warning">
+          {t(
+            "Storage unavailable. Save this transaction link before refreshing or leaving.",
+            "无法暂存记录，请在刷新或离开前保存这笔交易的链接。",
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function AccountDialog({ s, t, close }: Props & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -636,17 +661,7 @@ export default function TestnetSetup({
                 {s.error}
               </p>
             )}
-            {s.tx && (
-              <a
-                className="hash"
-                href={"https://testnet.bscscan.com/tx/" + s.tx}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t("Review transaction", "核对交易")} {short(s.tx)}
-                <ArrowUpRight />
-              </a>
-            )}
+            <PendingLink s={s} t={t} />
             {!wallet && !s.tx ? (
               <NetworkHelp t={t} />
             ) : (

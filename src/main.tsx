@@ -41,10 +41,10 @@ import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
 import { exampleName } from "./fillRange.mts";
 import { useWalletPicker } from "./WalletPicker";
-import TestnetSetup, { AccountDialog } from "./TestnetSetup";
+import TestnetSetup, { AccountDialog, PendingLink } from "./TestnetSetup";
 import "./setup.css";
+import Recovery from "./Recovery";
 import {
-  Recovery,
   RoundControls,
   Progress,
   RoundHint,
@@ -237,7 +237,6 @@ function App() {
     done: "",
   };
   const demoNames = ["0xA7D2…E91B", "0x03F4…67CA", self];
-  const explorer = "https://testnet.bscscan.com/";
   const action = s.action;
   const promptTitle: Partial<Record<typeof action, string>> = {
     waiting: t("Bid submitted", "认购已提交"),
@@ -423,7 +422,7 @@ function App() {
         />
         <Trace t={t} visible={trace} showBids={() => goTop("compare")} />
         {s.live && s.saved ? (
-          <Recovery s={s} t={t} start={wallets.start} />
+          <Recovery key={s.saved.address} s={s} t={t} start={wallets.start} />
         ) : s.live && !s.addr ? (
           <TestnetSetup
             s={s}
@@ -743,17 +742,7 @@ function App() {
                       {s.error}
                     </p>
                   )}
-                  {s.tx && (
-                    <a
-                      className="hash"
-                      href={explorer + "tx/" + s.tx}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t("Review transaction", "核对交易")} {short(s.tx)}{" "}
-                      <ArrowUpRight />
-                    </a>
-                  )}
+                  <PendingLink s={s} t={t} />
                   {receipt && !s.live && (
                     <button
                       className="verify-next"

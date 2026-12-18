@@ -13,7 +13,7 @@ import VerifyTransactions from "./VerifyTransactions";
 type Props = {
   addr: string;
   t: (en: string, zh: string) => string;
-  open: (address: string) => void;
+  open?: (address: string) => void;
 };
 export default function PublicRoundPanel({ addr, t, open }: Props) {
   const [input, setInput] = useState(addr);
@@ -72,60 +72,77 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
           {t("Read only", "只读")}
         </span>
       </div>
-      <p>
-        {t(
-          "Check a deployed contract and its public seats without connecting a wallet.",
-          "无需钱包。核对已部署的合约代码、参与席位和领取状态。",
-        )}
-      </p>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          if (input.trim() === addr && addr) {
-            refresh((n) => n + 1);
-            return;
-          }
-          try {
-            const { normalizeSale } = await import("./publicRound.mts");
-            let candidate = input.trim();
-            if (/^https?:/i.test(candidate)) {
-              const link = new URL(candidate);
-              if (
-                link.origin !== location.origin ||
-                link.pathname !== location.pathname ||
-                link.searchParams.getAll("sale").length !== 1
-              )
-                throw Error("BAD_ADDRESS");
-              candidate = link.searchParams.get("sale") || "";
-            }
-            const address = normalizeSale(candidate);
-            if (address === addr) refresh((n) => n + 1);
-            else open(address);
-          } catch {
-            fail("BAD_ADDRESS");
-            save(undefined);
-          }
-        }}
-      >
-        <input
-          aria-label={t("Contract address", "合约地址")}
-          value={input}
-          autoComplete="off"
-          placeholder={t("0x… or invitation link", "0x… 合约地址或邀请链接")}
-          maxLength={512}
+      {open ? (
+        <>
+          <p>
+            {t(
+              "Check a deployed contract and its public seats without connecting a wallet.",
+              "无需钱包。核对已部署的合约代码、参与席位和领取状态。",
+            )}
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (busy) return;
+              if (input.trim() === addr && addr) {
+                refresh((n) => n + 1);
+                return;
+              }
+              try {
+                const { normalizeSale } = await import("./publicRound.mts");
+                let candidate = input.trim();
+                if (/^https?:/i.test(candidate)) {
+                  const link = new URL(candidate);
+                  if (
+                    link.origin !== location.origin ||
+                    link.pathname !== location.pathname ||
+                    link.searchParams.getAll("sale").length !== 1
+                  )
+                    throw Error("BAD_ADDRESS");
+                  candidate = link.searchParams.get("sale") || "";
+                }
+                const address = normalizeSale(candidate);
+                if (address === addr) refresh((n) => n + 1);
+                else open(address);
+              } catch {
+                fail("BAD_ADDRESS");
+                save(undefined);
+              }
+            }}
+          >
+            <input
+              aria-label={t("Contract address", "合约地址")}
+              value={input}
+              autoComplete="off"
+              placeholder={t(
+                "0x… or invitation link",
+                "0x… 合约地址或邀请链接",
+              )}
+              maxLength={512}
+              disabled={busy}
+              onChange={(e) => {
+                save(undefined);
+                fail("");
+                setInput(e.target.value);
+              }}
+            />
+            <button className="pair-action" disabled={!input.trim() || busy}>
+              {busy ? <RefreshCw className="spin" /> : <Search />}
+              {busy ? t("Checking", "核对中") : t("Inspect", "查看")}
+            </button>
+          </form>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="inspect-saved"
+          onClick={() => refresh((n) => n + 1)}
           disabled={busy}
-          onChange={(e) => {
-            save(undefined);
-            fail("");
-            setInput(e.target.value);
-          }}
-        />
-        <button className="pair-action" disabled={!input.trim() || busy}>
-          {busy ? <RefreshCw className="spin" /> : <Search />}
-          {busy ? t("Checking", "核对中") : t("Inspect", "查看")}
+        >
+          <RefreshCw className={busy ? "spin" : ""} />
+          {busy ? t("Checking", "核对中") : t("Refresh seats", "刷新席位")}
         </button>
-      </form>
+      )}
       {error ? (
         <p role="alert">{status}</p>
       ) : round && round.address.toLowerCase() === addr.toLowerCase() ? (

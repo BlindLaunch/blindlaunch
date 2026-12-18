@@ -9,82 +9,18 @@ import {
   Clock3,
   EyeOff,
   Wallet,
-  ReceiptText,
   FileCheck2,
   LockKeyhole,
 } from "lucide-react";
 import type { useSale } from "./useSale";
 import { short, fmt } from "./model";
 import { RoundClock } from "./TestnetSetup";
-import PublicRoundPanel from "./PublicRoundPanel";
 
 type Props = {
   s: ReturnType<typeof useSale>;
   t: (en: string, zh: string) => string;
 };
 const explorer = "https://testnet.bscscan.com/";
-
-export function Recovery({ s, t, start }: Props & { start: () => void }) {
-  const saved = s.saved!;
-  const last = saved.links[saved.links.length - 1];
-  return (
-    <div className="grid recovery">
-      <section className="panel bid">
-        <div className="title">
-          <h1>{t("Resume your round", "继续上次的轮次")}</h1>
-          <span className="pill">
-            <ShieldCheck />
-            {t("Read only", "只读")}
-          </span>
-        </div>
-        <div className="resume-state">
-          <ReceiptText />
-          <h3>{t("Check the last transaction", "核对上次交易")}</h3>
-          <p>
-            {t(
-              "Reconnect the original account to check the public transactions saved in this tab. This will not submit a bid or request a signature.",
-              "重新连接原账号，核对当前标签页暂存的公开交易。不会发送交易或请求签名。",
-            )}
-          </p>
-          <a
-            href={explorer + "tx/" + last.hash}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {short(last.hash)} <ArrowUpRight />
-          </a>
-        </div>
-        <button className="primary" disabled={!!s.busy} onClick={start}>
-          {s.busy ? <RefreshCw className="spin" /> : <Wallet />}
-          {s.busy || t("Connect & check", "连接钱包并核对")}
-        </button>
-        {s.error && (
-          <p className="error" role="alert">
-            {s.error}
-          </p>
-        )}
-        <button
-          className="discard"
-          disabled={!!s.busy}
-          onClick={() => {
-            if (
-              window.confirm(
-                t(
-                  "Clear the saved links in this tab? This does not cancel any transaction. Check your wallet before sending another one.",
-                  "清除此标签页的交易记录？链上交易不会取消。再次操作前请核对钱包记录。",
-                ),
-              )
-            )
-              s.forget();
-          }}
-        >
-          {t("Clear saved links", "清除暂存记录")}
-        </button>
-      </section>
-      <PublicRoundPanel addr={s.addr} t={t} open={s.inspect} />
-    </div>
-  );
-}
 
 export function RoundControls({ s, t }: Props) {
   const { chain: c } = s;
