@@ -1992,6 +1992,183 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(JSON.parse(await journal(c)).transactions.length, 1);
     assert.equal(c.writes, 2);
   });
+  it("invitation: lets a wallet-free visitor try the demo and return to the same round", async () => {
+    const owner = await client(0);
+    const url = await deploy(owner, true);
+    const c = await client(1, url, true, "late");
+    const { page } = c;
+    await page
+      .locator(".invite-heading")
+      .filter({ hasText: "One seat left" })
+      .waitFor();
+    assert.equal(await page.locator(".invite-seats .taken").count(), 2);
+    await page.locator(".invite-time .round-clock").waitFor();
+    assert.equal(
+      await page
+        .locator(".watch-result")
+        .getByText(/Claims 0 \/ 0/)
+        .count(),
+      0,
+    );
+    for (const width of [320, 375, 390, 820, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await click(c, "Connect wallet");
+    await page.locator(".wallet-picker .try-demo").click();
+    await page.locator(".instant").click();
+    await page.locator(".reconciled").waitFor();
+    await page
+      .locator("header .wallet")
+      .filter({ hasText: "Back to round" })
+      .click();
+    await page.locator(".watch-result").waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(await page.locator(".results").count(), 0);
+    await page.locator(".invite-actions .try-demo").click();
+    await page.locator(".reconciled").waitFor();
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+  it("invitation: follows other bidders, settlement and claims without a wallet", async () => {
+    const owner = await client(0);
+    const url = await deploy(owner, true);
+    const c = await client(2, url, true);
+    const { page } = c;
+    const tick = () =>
+      page.evaluate(() =>
+        document.dispatchEvent(new Event("visibilitychange")),
+      );
+    await bid(owner, 1800);
+    await tick();
+    await page.locator('.invite-panel[data-phase="closed"]').waitFor();
+    assert.equal(await page.locator(".invite-seats .taken").count(), 3);
+    assert.equal(await page.locator(".round-clock").count(), 0);
+    await click(owner, "Settle round");
+    await owner.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Claim allocation" })
+      .waitFor();
+    await tick();
+    await page.locator('.invite-panel[data-phase="settled"]').waitFor();
+    await page.locator(".watch-result").getByText("Claims 0 / 1").waitFor();
+    await click(owner, "Claim allocation");
+    await owner.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Decrypt my receipt" })
+      .waitFor();
+    await tick();
+    await page.getByText("All claims complete").waitFor();
+    await page.locator(".watch-result").getByText("Claims 1 / 1").waitFor();
+    assert.equal(c.requests, 0);
+    assert.equal(c.decryptions, 0);
+    assert.equal(await page.locator(".results").count(), 0);
+  });
+  it("invitation: only the observed block time can close a round, including a round with zero personal bids", async () => {
+    const a = await client(0);
+    const url = await deploy(a, true);
+    const c = await client(1, url, true);
+    const { page } = c;
+    await page.clock.install();
+    await page.locator(".watch form button").click();
+    await page.locator(".watch form button:enabled").waitFor();
+    await page.clock.fastForward(610000);
+    await page.locator(".watch form button:enabled").waitFor();
+    await page.locator('.invite-panel[data-phase="open"]').waitFor();
+    await network.provider.send("evm_increaseTime", [601]);
+    await network.provider.send("evm_mine");
+    await page.clock.fastForward(21000);
+    await page.getByText("Bidding ended").waitFor();
+    await a.page.locator(".block-status button").click();
+    await click(a, "Settle round");
+    await a.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Round closed" })
+      .waitFor();
+    await page.locator(".watch form button").click();
+    await page
+      .locator(".invite-heading")
+      .filter({ hasText: "No personal bids" })
+      .waitFor();
+    assert.match(
+      await page.locator(".invite-actions .primary").innerText(),
+      /Create a test round/,
+    );
+    assert.equal(c.requests, 0);
+  });
+  it("invitation: rejects stale public blocks and clears the previous result on edit or outage", async () => {
+    const a = await client(0);
+    const url = await deploy(a, false);
+    const c = await client(1, url, true);
+    const { page } = c;
+    const old = await ethers.provider.getBlockNumber();
+    await page.getByText("All three seats open").waitFor();
+    await bid(a, 600);
+    await page.locator(".watch form button").click();
+    await page.getByText("Two seats left").waitFor();
+    let mode = "stale";
+    await page.route(/^https:\/\/bsc-testnet[^/]*\//, async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      if (mode === "offline")
+        return route.fulfill({ status: 503, body: "offline" });
+      if (
+        mode === "stale" &&
+        method === "eth_getBlockByNumber" &&
+        params[0] === "latest"
+      ) {
+        const result = await network.provider.send(method, [
+          "0x" + old.toString(16),
+          false,
+        ]);
+        return route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+      }
+      return route.fallback();
+    });
+    await page.locator(".watch form button").click();
+    await page.getByText(/older or conflicting/).waitFor();
+    assert.ok(await page.locator("header .wallet").isDisabled());
+    assert.equal(await page.locator(".invite-seats,.watch-result").count(), 0);
+    mode = "offline";
+    await click(c, "Retry check");
+    await page.getByText(/Could not confirm this snapshot/).waitFor();
+    mode = "ok";
+    await click(c, "Retry check");
+    await page.getByText("Two seats left").waitFor();
+    await page
+      .locator(".watch form input")
+      .fill("https://other.invalid/?sale=" + users[2].address);
+    await page.locator(".watch form button").click();
+    await page.locator(".watch [role=alert]").waitFor();
+    assert.ok(await page.locator("header .wallet").isDisabled());
+    assert.equal(await page.locator(".invite-seats,.watch-result").count(), 0);
+    await click(c, "Restore invitation");
+    await page.getByText("Two seats left").waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(c.requests, 0);
+  });
+  it("invitation: no test balance is needed for a sample and returning requires a fresh check", async () => {
+    const c = await client(0);
+    const { page } = c;
+    c.lowBalance = true;
+    await click(c, "Check setup");
+    await page.locator(".fee-gap").waitFor();
+    const before = c.requests;
+    await page.locator(".setup-panel .try-demo").click();
+    await page.locator(".instant").click();
+    await page.locator(".reconciled").waitFor();
+    await page.locator("header .wallet").click();
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Check setup" })
+      .waitFor();
+    assert.equal(await page.locator(".deploy-quote,.results").count(), 0);
+    assert.equal(c.requests, before);
+    assert.equal(c.writes, 0);
+  });
   it("switches the observer between existing rounds without wallet access", async () => {
     const a = await client(0),
       b = await client(1);

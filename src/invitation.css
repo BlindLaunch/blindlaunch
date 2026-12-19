@@ -1,0 +1,180 @@
+.invite-grid .invite-panel .hero {
+  padding: 22px 28px;
+}
+.invite-panel .hero h1 {
+  font: 650 clamp(26px, 2.5vw, 36px)/1.18 var(--number);
+  letter-spacing: -0.05em;
+  margin: 14px 0 10px;
+}
+.invite-panel .hero canvas {
+  width: 65%;
+  right: -8%;
+}
+.invite-panel .invite-meta {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.invite-meta a,
+.invite-meta button,
+.invite-meta span,
+.invite-time,
+.invite-time .round-clock,
+.invite-seats span,
+.invite-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #b8c7d4;
+}
+.invite-meta a {
+  color: var(--mint);
+}
+.invite-meta svg,
+.invite-time svg,
+.invite-seats svg {
+  width: 15px;
+  height: 15px;
+}
+.invite-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+}
+.invite-heading h2 {
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.invite-heading b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.invite-seats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.invite-seats span {
+  justify-content: center;
+  color: #9fc3c0;
+  font-weight: 650;
+  padding: 10px 0;
+  border: 1px dashed #45665e;
+  border-radius: 9px;
+}
+.invite-seats .taken {
+  background: #102f28;
+  color: var(--mint);
+  border: 1px solid #215647;
+}
+.invite-seats .ended {
+  border-color: #35414f;
+  color: #9baebe;
+}
+.invite-info {
+  margin: 14px 0;
+  color: #b5c5d4;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.invite-time {
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.invite-time > span:last-child {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.invite-time .round-clock {
+  font-size: 13px;
+  color: var(--mint);
+}
+.invite-time .round-clock.soon {
+  color: #ffd68c;
+}
+.invite-actions {
+  margin-top: auto;
+}
+.invite-actions .primary small {
+  font: inherit;
+  flex: 0 1 auto;
+  max-width: 40%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: inherit;
+}
+.try-demo {
+  display: flex;
+  width: 100%;
+  color: var(--mint);
+  margin: 10px auto 0;
+  font-size: 13px;
+  min-height: 34px;
+}
+.try-demo:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.invite-grid .watch .title {
+  gap: 6px;
+}
+.invite-grid .watch {
+  align-self: start;
+}
+@media (max-width: 580px) {
+  .invite-grid .invite-panel .hero {
+    padding: 16px;
+  }
+  .invite-panel .hero h1 {
+    font-size: 24px;
+    margin: 12px 0 8px;
+  }
+  .invite-panel .hero canvas {
+    width: 58%;
+    right: -10%;
+  }
+  .invite-meta a,
+  .invite-meta button,
+  .invite-panel .invite-meta span,
+  .invite-time,
+  .invite-time .round-clock,
+  .invite-heading b,
+  .invite-seats span,
+  .invite-time > span:last-child {
+    font-size: 12px;
+  }
+  .invite-heading h2 {
+    font-size: 20px;
+  }
+  .invite-panel .invite-meta {
+    margin-bottom: 14px;
+  }
+  .invite-info {
+    font-size: 13px;
+    margin: 12px 0;
+  }
+  .invite-seats {
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .invite-seats span {
+    gap: 4px;
+    padding: 8px 0;
+  }
+  .invite-time {
+    margin-bottom: 14px;
+  }
+  .invite-grid .preview-body {
+    padding: 16px 16px 10px;
+  }
+  .invite-actions .primary small {
+    display: none;
+  }
+}

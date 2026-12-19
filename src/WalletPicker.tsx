@@ -12,6 +12,7 @@ export function useWalletPicker(
   active: boolean,
   connect: (wallet: BrowserWallet, name: string) => void,
   t: (en: string, zh: string) => string,
+  demo: () => void,
 ) {
   const [choices, setChoices] = useState<WalletChoice[]>([]);
   const [open, setOpen] = useState(false);
@@ -171,6 +172,17 @@ export function useWalletPicker(
               ? t("Checking…", "检测中…")
               : t("Check again", "重新检测钱包")}
           </button>
+          {!choices.length && (
+            <button
+              className="try-demo"
+              onClick={() => {
+                setOpen(false);
+                demo();
+              }}
+            >
+              {t("Try a local demo without a wallet", "无需钱包，先试本地演示")}
+            </button>
+          )}
         </article>
       </dialog>
     ),

@@ -35,7 +35,8 @@ import Orbit from "./Orbit";
 import Verifier from "./Verifier";
 import Comparison from "./Comparison";
 import Trace from "./Trace.tsx";
-import PublicRoundPanel from "./PublicRoundPanel";
+import Invitation from "./Invitation";
+import { usePublicRound } from "./usePublicRound";
 import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
 import { examples } from "./allocation.mts";
@@ -72,10 +73,15 @@ function App() {
   });
   const t = (a: string, b: string) => (en ? a : b);
   const s = useSale(t);
+  const invited = s.live && !s.wallet && !s.saved && !!s.addr;
+  const invite = usePublicRound(invited ? s.addr : "", true);
+  const blocked = invited && !invite.round;
+  const demo = () => goTop("simulation");
   const wallets = useWalletPicker(
-    s.live && !s.wallet,
+    s.live && !s.wallet && !blocked,
     (w, name) => s.run("connect", w, name),
     t,
+    demo,
   );
   type Page =
     "simulation" | "verify" | "verify-b" | "testnet" | "compare" | "trace";
@@ -295,10 +301,10 @@ function App() {
                   ? t("View account", "查看当前账号")
                   : undefined
               }
-              disabled={!!s.busy}
+              disabled={!!s.busy || blocked}
               onClick={() => {
                 if (!s.live) {
-                  choose("testnet");
+                  goTop("testnet");
                   return;
                 }
                 if (s.wallet) showAccount(true);
@@ -310,9 +316,11 @@ function App() {
                 ? short(s.wallet.account)
                 : s.live
                   ? t("Connect wallet", "连接钱包")
-                  : s.wallet
-                    ? t("Back to testnet", "返回测试网")
-                    : t("BSC Testnet", "BSC 测试网")}
+                  : s.addr
+                    ? t("Back to round", "返回轮次")
+                    : s.wallet
+                      ? t("Back to testnet", "返回测试网")
+                      : t("BSC Testnet", "BSC 测试网")}
             </button>
           </div>
         </div>
@@ -432,6 +440,16 @@ function App() {
             t={t}
             walletLabel={wallets.label}
             start={wallets.start}
+            demo={demo}
+          />
+        ) : invited ? (
+          <Invitation
+            s={s}
+            t={t}
+            view={invite}
+            walletLabel={wallets.label}
+            start={wallets.start}
+            demo={demo}
           />
         ) : (
           !lab && (
@@ -518,17 +536,15 @@ function App() {
                     <h2 id="bid-heading">
                       {receipt
                         ? t("My receipt", "我的回执")
-                        : s.live && !s.wallet
-                          ? t("Join this round", "参与轮次")
-                          : s.live && s.action === "finished"
-                            ? t("Round summary", "轮次概览")
-                            : s.live && s.claimed
-                              ? t("Private receipt", "私密回执")
-                              : s.live && s.settled
-                                ? t("My allocation", "我的分配")
-                                : s.live && s.closed
-                                  ? t("Settlement", "本轮结算")
-                                  : t("My bid", "我的认购")}
+                        : s.live && s.action === "finished"
+                          ? t("Round summary", "轮次概览")
+                          : s.live && s.claimed
+                            ? t("Private receipt", "私密回执")
+                            : s.live && s.settled
+                              ? t("My allocation", "我的分配")
+                              : s.live && s.closed
+                                ? t("Settlement", "本轮结算")
+                                : t("My bid", "我的认购")}
                     </h2>
                     <span className="pill">
                       <LockKeyhole />
@@ -791,193 +807,187 @@ function App() {
                         )}
                   </div>
                 </section>
-                {s.live && !s.wallet ? (
-                  <PublicRoundPanel t={t} addr={s.addr} open={s.inspect} />
-                ) : (
-                  <section
-                    className="panel book"
-                    tabIndex={-1}
-                    id={s.live ? undefined : "demo-book"}
-                    aria-labelledby="book-heading"
-                  >
-                    <div className="title">
-                      <h2 id="book-heading">
-                        {showMath
-                          ? t("Sample math", "模拟分配明细")
-                          : t("Public order book", "公开认购簿")}
-                      </h2>
-                      {canExplain ? (
-                        <button
-                          className="math-toggle"
-                          aria-pressed={showMath}
-                          onClick={() => {
-                            setMathOpen(!showMath);
-                          }}
-                        >
-                          {showMath ? (
-                            <>
-                              <LockKeyhole />
-                              {t("Public view", "公开视角")}
-                            </>
-                          ) : (
-                            <>
-                              <Calculator />
-                              {t("Show math", "查看明细")}
-                            </>
-                          )}
-                        </button>
-                      ) : (
-                        <span className="counter">
-                          <UsersRound />
-                          {s.live && !c ? "–" : s.players.length}/3
-                        </span>
-                      )}
-                    </div>
-                    {s.live && c && <BlockStatus s={s} t={t} />}
-                    {showMath ? (
-                      <DemoMath bids={s.sample} t={t} />
-                    ) : (
-                      <div className="seats">
-                        {[0, 1, 2].map((i) => {
-                          const player = s.players[i];
-                          const example = s.live && s.guided && i < 2;
-                          const mine = s.live
-                            ? player === s.wallet?.account && !!player
-                            : i === 2;
-                          const pending = mine && !player;
-                          return (
-                            <div
-                              key={i}
-                              className={
-                                "seat " +
-                                (mine ? "mine " : "") +
-                                (!player ? "vacant" : "")
-                              }
-                            >
-                              <i className={"avatar a" + i}>
-                                {pending ? (
-                                  <Fingerprint />
-                                ) : !player ? (
-                                  <UsersRound />
-                                ) : i === 0 ? (
-                                  <OrbitIcon />
-                                ) : i === 1 ? (
-                                  <Rows3 />
-                                ) : (
-                                  <Activity />
-                                )}
-                              </i>
-                              <span>
-                                {example
-                                  ? t("Public example", "公开样例") +
-                                    " 0" +
-                                    (i + 1)
-                                  : player
-                                    ? s.live
-                                      ? short(player)
-                                      : demoNames[i]
-                                    : pending
-                                      ? t("Your seat", "你的席位")
-                                      : s.live && !c
-                                        ? t("Not loaded", "待加载")
-                                        : s.live && s.closed
-                                          ? t("Closed seat", "已关闭")
-                                          : t("Open seat", "空余席位")}
-                                {player && mine && s.live ? (
-                                  <em> · {self}</em>
-                                ) : null}
-                              </span>
-                              <span
-                                className={example ? "sample-amount" : "end"}
-                              >
-                                {example ? (
-                                  fmt(i === 0 ? 600 : 2400) +
-                                  " " +
-                                  t("credits", "积分")
-                                ) : player ? (
-                                  <>
-                                    <LockKeyhole />
-                                    ••••••
-                                  </>
-                                ) : pending ? (
-                                  t("Awaiting bid", "等待认购")
-                                ) : (
-                                  "—"
-                                )}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {s.live ? (
-                      <>
-                        {s.confirmed.length > 0 ? (
-                          <TransactionList
-                            t={t}
-                            items={s.confirmed}
-                            address={s.addr}
-                            stored={s.stored}
-                          />
+                <section
+                  className="panel book"
+                  tabIndex={-1}
+                  id={s.live ? undefined : "demo-book"}
+                  aria-labelledby="book-heading"
+                >
+                  <div className="title">
+                    <h2 id="book-heading">
+                      {showMath
+                        ? t("Sample math", "模拟分配明细")
+                        : t("Public order book", "公开认购簿")}
+                    </h2>
+                    {canExplain ? (
+                      <button
+                        className="math-toggle"
+                        aria-pressed={showMath}
+                        onClick={() => {
+                          setMathOpen(!showMath);
+                        }}
+                      >
+                        {showMath ? (
+                          <>
+                            <LockKeyhole />
+                            {t("Public view", "公开视角")}
+                          </>
                         ) : (
-                          <p className="public-note">
-                            <LockKeyhole />
-                            {s.guided
-                              ? t(
-                                  "The first two amounts are public examples. The last bid stays encrypted.",
-                                  "前两笔为公开样例，最后一席的认购额保持加密。",
-                                )
-                              : t(
-                                  "Seat addresses and timing are public. Bid amounts stay encrypted.",
-                                  "席位地址和参与时间公开，认购金额保持加密。",
-                                )}
-                          </p>
+                          <>
+                            <Calculator />
+                            {t("Show math", "查看明细")}
+                          </>
                         )}
-                      </>
+                      </button>
                     ) : (
-                      <>
-                        {!showMath && (
-                          <div className="demo-privacy">
-                            <LockKeyhole />
-                            {t(
-                              "Seats and timing are public. Bid sizes stay hidden.",
-                              "席位与参与时间公开，认购金额保密。",
-                            )}
-                          </div>
-                        )}
-                        <button
-                          className="open-experiment"
-                          onClick={() => goTop("compare")}
-                        >
-                          <Columns2 />
-                          <span>
-                            <b>
-                              {t(
-                                "Same demand, different fills",
-                                "总需求相同，份额为什么不同？",
-                              )}
-                            </b>
-                            <small>
-                              {t(
-                                "Compare two rounds without a wallet",
-                                "对照 A、B 两轮 · 无需钱包",
-                              )}
-                            </small>
-                          </span>
-                          <ChevronRight />
-                        </button>
-                      </>
+                      <span className="counter">
+                        <UsersRound />
+                        {s.live && !c ? "–" : s.players.length}/3
+                      </span>
                     )}
-                    <button className="explain" onClick={() => setHelp(true)}>
-                      <BadgeCheck />
-                      {t(
-                        "Try the allocation calculator",
-                        "拖动三笔认购，试算分配结果",
+                  </div>
+                  {s.live && c && <BlockStatus s={s} t={t} />}
+                  {showMath ? (
+                    <DemoMath bids={s.sample} t={t} />
+                  ) : (
+                    <div className="seats">
+                      {[0, 1, 2].map((i) => {
+                        const player = s.players[i];
+                        const example = s.live && s.guided && i < 2;
+                        const mine = s.live
+                          ? player === s.wallet?.account && !!player
+                          : i === 2;
+                        const pending = mine && !player;
+                        return (
+                          <div
+                            key={i}
+                            className={
+                              "seat " +
+                              (mine ? "mine " : "") +
+                              (!player ? "vacant" : "")
+                            }
+                          >
+                            <i className={"avatar a" + i}>
+                              {pending ? (
+                                <Fingerprint />
+                              ) : !player ? (
+                                <UsersRound />
+                              ) : i === 0 ? (
+                                <OrbitIcon />
+                              ) : i === 1 ? (
+                                <Rows3 />
+                              ) : (
+                                <Activity />
+                              )}
+                            </i>
+                            <span>
+                              {example
+                                ? t("Public example", "公开样例") +
+                                  " 0" +
+                                  (i + 1)
+                                : player
+                                  ? s.live
+                                    ? short(player)
+                                    : demoNames[i]
+                                  : pending
+                                    ? t("Your seat", "你的席位")
+                                    : s.live && !c
+                                      ? t("Not loaded", "待加载")
+                                      : s.live && s.closed
+                                        ? t("Closed seat", "已关闭")
+                                        : t("Open seat", "空余席位")}
+                              {player && mine && s.live ? (
+                                <em> · {self}</em>
+                              ) : null}
+                            </span>
+                            <span className={example ? "sample-amount" : "end"}>
+                              {example ? (
+                                fmt(i === 0 ? 600 : 2400) +
+                                " " +
+                                t("credits", "积分")
+                              ) : player ? (
+                                <>
+                                  <LockKeyhole />
+                                  ••••••
+                                </>
+                              ) : pending ? (
+                                t("Awaiting bid", "等待认购")
+                              ) : (
+                                "—"
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {s.live ? (
+                    <>
+                      {s.confirmed.length > 0 ? (
+                        <TransactionList
+                          t={t}
+                          items={s.confirmed}
+                          address={s.addr}
+                          stored={s.stored}
+                        />
+                      ) : (
+                        <p className="public-note">
+                          <LockKeyhole />
+                          {s.guided
+                            ? t(
+                                "The first two amounts are public examples. The last bid stays encrypted.",
+                                "前两笔为公开样例，最后一席的认购额保持加密。",
+                              )
+                            : t(
+                                "Seat addresses and timing are public. Bid amounts stay encrypted.",
+                                "席位地址和参与时间公开，认购金额保持加密。",
+                              )}
+                        </p>
                       )}
-                      <ChevronRight />
-                    </button>
-                  </section>
-                )}
+                    </>
+                  ) : (
+                    <>
+                      {!showMath && (
+                        <div className="demo-privacy">
+                          <LockKeyhole />
+                          {t(
+                            "Seats and timing are public. Bid sizes stay hidden.",
+                            "席位与参与时间公开，认购金额保密。",
+                          )}
+                        </div>
+                      )}
+                      <button
+                        className="open-experiment"
+                        onClick={() => goTop("compare")}
+                      >
+                        <Columns2 />
+                        <span>
+                          <b>
+                            {t(
+                              "Same demand, different fills",
+                              "总需求相同，份额为什么不同？",
+                            )}
+                          </b>
+                          <small>
+                            {t(
+                              "Compare two rounds without a wallet",
+                              "对照 A、B 两轮 · 无需钱包",
+                            )}
+                          </small>
+                        </span>
+                        <ChevronRight />
+                      </button>
+                    </>
+                  )}
+                  <button className="explain" onClick={() => setHelp(true)}>
+                    <BadgeCheck />
+                    {t(
+                      "Try the allocation calculator",
+                      "拖动三笔认购，试算分配结果",
+                    )}
+                    <ChevronRight />
+                  </button>
+                </section>
               </div>
             </>
           )

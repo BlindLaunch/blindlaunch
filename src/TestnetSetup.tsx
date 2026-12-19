@@ -482,7 +482,8 @@ export default function TestnetSetup({
   t,
   walletLabel,
   start,
-}: Props & { walletLabel: string; start: () => void }) {
+  demo,
+}: Props & { walletLabel: string; start: () => void; demo: () => void }) {
   const { wallet, quote: q, guided, busy } = s;
   const step = !wallet ? 0 : q?.funded || s.tx ? 2 : 1;
   const low = q && !q.funded;
@@ -662,6 +663,16 @@ export default function TestnetSetup({
               </p>
             )}
             <PendingLink s={s} t={t} />
+            {(!wallet || low) && !s.tx && (
+              <button className="try-demo" disabled={!!busy} onClick={demo}>
+                {low
+                  ? t("Try the demo without tBNB", "无需测试币，试试本地演示")
+                  : t(
+                      "Try a local demo without a wallet",
+                      "无需钱包，先试本地演示",
+                    )}
+              </button>
+            )}
             {!wallet && !s.tx ? (
               <NetworkHelp t={t} />
             ) : (

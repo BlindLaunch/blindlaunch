@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { usePublicRound, type PublicView } from "./usePublicRound";
 import {
   ArrowUpRight,
   Download,
@@ -6,7 +6,6 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import type { PublicRound } from "./publicRound.mts";
 import { short } from "./model";
 import VerifyTransactions from "./VerifyTransactions";
 
@@ -15,54 +14,45 @@ type Props = {
   t: (en: string, zh: string) => string;
   open?: (address: string) => void;
 };
-export default function PublicRoundPanel({ addr, t, open }: Props) {
-  const [input, setInput] = useState(addr);
-  const [round, save] = useState<PublicRound>();
-  const [error, fail] = useState("");
-  const [reload, refresh] = useState(0);
-  const [busy, working] = useState(false);
-  useEffect(() => {
-    setInput(addr);
-    save(undefined);
-    fail("");
-    working(!!addr);
-    if (!addr) return;
-    const control = new AbortController();
-    import("./publicRound.mts")
-      .then((m) => m.inspectRound(addr, control.signal))
-      .then((data) => {
-        if (!control.signal.aborted) save(data);
-      })
-      .catch((e) => {
-        if (!control.signal.aborted)
-          fail(e instanceof Error ? e.message : "RPC");
-      })
-      .finally(() => {
-        if (!control.signal.aborted) working(false);
-      });
-    return () => control.abort();
-  }, [addr, reload]);
+export default function PublicRoundPanel(props: Props) {
+  const view = usePublicRound(props.addr);
+  return <RoundInspector {...props} view={view} />;
+}
+
+export function RoundInspector({
+  addr,
+  t,
+  open,
+  view,
+  locked,
+}: Props & { view: PublicView; locked?: boolean }) {
+  const { input, setInput, round, error, busy, fail, refresh } = view;
   const explorer = "https://testnet.bscscan.com/";
   const status =
-    error === "BAD_ADDRESS"
+    error === "STALE"
       ? t(
-          "Enter a valid BSC testnet contract address.",
-          "请输入有效的 BSC 测试网合约地址。",
+          "The node returned an older or conflicting block. Refresh before connecting.",
+          "节点返回过期或不一致的区块。请刷新后再连接。",
         )
-      : error === "NO_SALE"
+      : error === "BAD_ADDRESS"
         ? t(
-            "No contract at this address on chain 97.",
-            "测试网此地址尚无合约。",
+            "Enter a valid BSC testnet contract address.",
+            "请输入有效的 BSC 测试网合约地址。",
           )
-        : error === "UNKNOWN_SALE"
+        : error === "NO_SALE"
           ? t(
-              "This contract does not match either BlindLaunch build.",
-              "合约代码与本版的两种轮次均不匹配。",
+              "No contract at this address on chain 97.",
+              "测试网此地址尚无合约。",
             )
-          : t(
-              "Could not confirm this snapshot. Check the network and retry.",
-              "无法确认本次快照，请检查网络后重试。",
-            );
+          : error === "UNKNOWN_SALE"
+            ? t(
+                "This contract does not match either BlindLaunch build.",
+                "合约代码与本版的两种轮次均不匹配。",
+              )
+            : t(
+                "Could not confirm this snapshot. Check the network and retry.",
+                "无法确认本次快照，请检查网络后重试。",
+              );
   return (
     <section className="panel watch">
       <div className="title">
@@ -75,25 +65,36 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
       {open ? (
         <>
           <p>
-            {t(
-              "Check a deployed contract and its public seats without connecting a wallet.",
-              "无需钱包。核对已部署的合约代码、参与席位和领取状态。",
-            )}
+            {addr
+              ? t(
+                  "Inspect another invitation or refresh the public snapshot. No wallet needed.",
+                  "可查看其他邀请，或刷新当前轮次的公开快照。无需钱包。",
+                )
+              : t(
+                  "Check a deployed contract and its public seats without connecting a wallet.",
+                  "无需钱包。核对已部署的合约代码、参与席位和领取状态。",
+                )}
           </p>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (busy) return;
+              if (busy || locked) return;
               if (input.trim() === addr && addr) {
-                refresh((n) => n + 1);
+                refresh();
                 return;
               }
+              const field = e.currentTarget.querySelector("input")!;
+              const current = () =>
+                field.isConnected && !field.disabled && field.value === input;
               try {
                 const { normalizeSale } = await import("./publicRound.mts");
+                if (!current()) return;
                 let candidate = input.trim();
                 if (/^https?:/i.test(candidate)) {
                   const link = new URL(candidate);
                   if (
+                    link.username ||
+                    link.password ||
                     link.origin !== location.origin ||
                     link.pathname !== location.pathname ||
                     link.searchParams.getAll("sale").length !== 1
@@ -102,11 +103,10 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
                   candidate = link.searchParams.get("sale") || "";
                 }
                 const address = normalizeSale(candidate);
-                if (address === addr) refresh((n) => n + 1);
+                if (address === addr) refresh();
                 else open(address);
               } catch {
-                fail("BAD_ADDRESS");
-                save(undefined);
+                if (current()) fail("BAD_ADDRESS");
               }
             }}
           >
@@ -119,16 +119,23 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
                 "0x… 合约地址或邀请链接",
               )}
               maxLength={512}
-              disabled={busy}
-              onChange={(e) => {
-                save(undefined);
-                fail("");
-                setInput(e.target.value);
-              }}
+              disabled={!!locked || (busy && !round)}
+              onChange={(e) => setInput(e.target.value)}
             />
-            <button className="pair-action" disabled={!input.trim() || busy}>
-              {busy ? <RefreshCw className="spin" /> : <Search />}
-              {busy ? t("Checking", "核对中") : t("Inspect", "查看")}
+            <button
+              className="pair-action"
+              disabled={!input.trim() || busy || locked}
+            >
+              {busy || round ? (
+                <RefreshCw className={busy ? "spin" : ""} />
+              ) : (
+                <Search />
+              )}
+              {busy
+                ? t("Checking", "核对中")
+                : round
+                  ? t("Refresh", "刷新")
+                  : t("Inspect", "查看")}
             </button>
           </form>
         </>
@@ -136,7 +143,7 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
         <button
           type="button"
           className="inspect-saved"
-          onClick={() => refresh((n) => n + 1)}
+          onClick={() => refresh()}
           disabled={busy}
         >
           <RefreshCw className={busy ? "spin" : ""} />
@@ -187,8 +194,16 @@ export default function PublicRoundPanel({ addr, t, open }: Props) {
           ))}
           <div className="between">
             <b>
-              {t("Claims", "实际参与者已领取")} {round.claims} /{" "}
-              {round.eligible}
+              {round.settled && round.eligible > 0 ? (
+                <>
+                  {t("Claims", "实际参与者已领取")} {round.claims} /{" "}
+                  {round.eligible}
+                </>
+              ) : (
+                <>
+                  {t("Personal bids", "个人认购")} {round.eligible}
+                </>
+              )}
             </b>
             <a
               download={"BlindLaunch-public-" + round.block + ".json"}

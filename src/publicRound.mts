@@ -77,7 +77,18 @@ export async function inspectRound(value: string, signal: AbortSignal) {
   const to = normalizeSale(value);
   const state = await atBlock(
     signal,
-    (r) => readPublicRound(to, r),
+    async (r) => {
+      if (r.timestamp === undefined || r.timestamp <= 0)
+        throw Error("INCONSISTENT");
+      const round = await readPublicRound(to, r);
+      if (
+        round.settled &&
+        round.seats.length < 3 &&
+        r.timestamp < round.deadline
+      )
+        throw Error("INCONSISTENT");
+      return { ...round, timestamp: r.timestamp };
+    },
     undefined,
     true,
   );

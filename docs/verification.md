@@ -82,6 +82,12 @@ The browser tests cover an offline or cancelled report refresh, a one-wallet sal
 
 ## Review a deployed round without a wallet
 
+Opening an invitation checks the public BSC Testnet contract and seats before enabling wallet connection. The invitation and inspector share a snapshot pinned to one block. The preview distinguishes open, full, expired and settled rounds. A visible invitation refreshes about every 20 seconds while there is activity left to complete, sooner near the deadline, and on return to the tab. The countdown is approximate. Only the observed block timestamp closes an unfilled round.
+
+Editing the address clears the preview. A failed read or a block older than the last accepted snapshot also removes the connection action until another check succeeds. A connected wallet independently verifies the contract and state. A public read never reserves a seat or demonstrates successful private decryption.
+
+**Try a local demo without a wallet** opens a separate simulation. Select **Back to round** in the same page to recheck the invitation. The app does not copy a personal bid, account or receipt into the simulation.
+
 Each participant selects **Save links** after confirmation. Export before closing the tab, starting a new round, disconnecting or switching accounts or networks. Include files from the deployer and settler if they used separate browsers. Each file contains a schema label, chain ID, contract address and an array of actions, transaction hashes and block numbers. Sharing the files can link activity across participants. They contain no plaintext receipts or permits.
 
 When storage is available, the app saves one round's public contract address, transaction hashes and action names in sessionStorage. It records a transaction when the wallet returns its hash. If your account or network changes before the receipt is confirmed, the app detaches the wallet and offers to check the unresolved round. With storage blocked, these references survive only while the page stays open. A manual disconnect clears the list. If no hash was returned, check the wallet directly before retrying.
