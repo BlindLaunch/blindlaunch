@@ -17,6 +17,8 @@ import {
   requireOpenRound,
   type BidUpdate,
 } from "./bidPreparation.mts";
+import type { ReceiptRead } from "./receiptRead";
+import { checkAllocation } from "./receipt.mts";
 import { confirmLink } from "./journal.mts";
 import type { Action, RecordLink } from "./journal.mts";
 import type { TabRound } from "./tabRound";
@@ -317,9 +319,20 @@ export async function openReceipt(
   session: Session,
   address: string,
   signal: AbortSignal,
+  expected: OnChain,
+  read: ReceiptRead,
 ) {
   const state = await snapshot(session, address);
+  signal.throwIfAborted();
+  if (state.block < expected.block) throw Error("BEHIND");
   if (
+    state.guided !== expected.guided ||
+    state.participants.length !== expected.participants.length ||
+    !state.participants.includes(session.account) ||
+    state.participants.some(
+      (account, i) => account !== expected.participants[i],
+    ) ||
+    state.handles.some((h, i) => h !== expected.handles[i]) ||
     !state.claimed ||
     !state.settled ||
     !state.joined ||
@@ -327,6 +340,7 @@ export async function openReceipt(
   )
     throw Error("NOT_CLAIMED");
   const { reveal } = await import("./zama");
+  signal.throwIfAborted();
   await check(session);
   signal.throwIfAborted();
   const result = await reveal(
@@ -335,8 +349,10 @@ export async function openReceipt(
     state.handles,
     signal,
     () => check(session),
+    read,
   );
+  signal.throwIfAborted();
   await check(session);
   signal.throwIfAborted();
-  return result;
+  return checkAllocation(result, state.guided, state.participants.length);
 }

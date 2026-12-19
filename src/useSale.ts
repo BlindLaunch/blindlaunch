@@ -5,6 +5,11 @@ import {
   publicLinks,
   type TabRound,
 } from "./tabRound";
+import {
+  beginReceiptRead,
+  type ReadNotice,
+  type ReadStep,
+} from "./receiptRead";
 import type { BidPhase } from "./bidPreparation.mts";
 import type { BrowserWallet } from "./wallets";
 import type { RecordLink } from "./journal.mts";
@@ -42,6 +47,9 @@ export function useSale(t: (en: string, zh: string) => string) {
   const [input, setInput] = useState(String(examples[0][2]));
   const [sample, setSample] = useState<Bids>(examples[0]);
   const [receipt, setReceipt] = useState<Receipt>();
+  const [readStep, setReadStep] = useState<ReadStep>();
+  const [readNotice, setReadNotice] = useState<ReadNotice>();
+  const [visibleUntil, setVisibleUntil] = useState(0);
   // Only a local example can be resumed. No wallet state or receipt is
   // copied into the demo, persisted to browser storage or put in a URL.
   const demo = useRef<{
@@ -88,6 +96,8 @@ export function useSale(t: (en: string, zh: string) => string) {
     cancellable.current = null;
     setBidPhase(undefined);
     setCancelledBid(false);
+    setReadStep(undefined);
+    setReadNotice(undefined);
     // Public transaction links belong to the wallet and round, not to a tab.
     setQuote(undefined);
     sequence.current++;
@@ -199,11 +209,22 @@ export function useSale(t: (en: string, zh: string) => string) {
   }, [live]);
   useEffect(() => {
     if (!live || !receipt) return;
-    const hide = window.setTimeout(() => setReceipt(undefined), 60000);
-    return () => clearTimeout(hide);
-  }, [live, receipt]);
+    const hide = window.setTimeout(
+      () => setReceipt(undefined),
+      Math.max(0, visibleUntil - Date.now()),
+    );
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]"))
+        setReceipt(undefined);
+    };
+    document.addEventListener("keydown", escape);
+    return () => {
+      clearTimeout(hide);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [live, receipt, visibleUntil]);
 
-  function message(err: unknown, preparing = false) {
+  function message(err: unknown, preparing = false, privateRead = false) {
     const errObj = (err ?? {}) as {
       message?: string;
       code?: string | number;
@@ -303,6 +324,11 @@ export function useSale(t: (en: string, zh: string) => string) {
       return t(
         "Transaction replaced. Review the wallet confirmation and refresh.",
         "交易已被替换，请核对钱包记录后刷新。",
+      );
+    if (privateRead)
+      return t(
+        "Could not read this receipt. Check your connection and try again. Your claim is unchanged.",
+        "回执读取失败。请检查网络后重试，已领取的份额不受影响。",
       );
     if (preparing)
       return t(
@@ -418,6 +444,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     )
       return;
     const id = ++sequence.current;
+    setReadNotice(undefined);
     setCancelledBid(false);
     rev.current++;
     const current = () => sequence.current === id;
@@ -434,6 +461,18 @@ export function useSale(t: (en: string, zh: string) => string) {
     }
     const controller = new AbortController();
     active.current = controller;
+    const read =
+      op === "reveal"
+        ? beginReceiptRead(controller.signal, setReadStep, (reason) => {
+            if (!current() || active.current !== controller) return;
+            sequence.current++;
+            active.current = null;
+            controller.abort();
+            setBusy("");
+            setReadStep(undefined);
+            setReadNotice(reason);
+          })
+        : undefined;
     let submitted = live ? pending : undefined;
     let reading = op === "refresh" || op === "waiting";
     const confirmedTx = (link: RecordLink) => {
@@ -467,6 +506,7 @@ export function useSale(t: (en: string, zh: string) => string) {
     };
     const checking = op === "check" || op === "deploy";
     if (op === "recheck") setBusy(t("Checking receipt…", "正在核对交易回执…"));
+    else if (read) setBusy(t("Reading receipt…", "正在读取回执…"));
     else if (op === "join") {
       cancellable.current = controller;
       setBidPhase("preflight");
@@ -549,10 +589,18 @@ export function useSale(t: (en: string, zh: string) => string) {
             setAddr(a);
             history.replaceState(null, "", location.pathname + "?sale=" + a);
           }
-        } else if (op === "reveal" && chain && chain.claimed) {
-          const result = await api.openReceipt(wallet, addr, controller.signal);
-          if (current() && document.visibilityState !== "hidden")
+        } else if (read && chain?.claimed) {
+          const result = await api.openReceipt(
+            wallet,
+            addr,
+            controller.signal,
+            chain,
+            read,
+          );
+          if (current() && !document.hidden) {
+            setVisibleUntil(Date.now() + 60000);
             setReceipt(result);
+          }
         } else if (op === "refresh" || op === "waiting") {
           await refresh();
         } else if (op === "join" || op === "settle" || op === "claim") {
@@ -593,7 +641,11 @@ export function useSale(t: (en: string, zh: string) => string) {
           cancellable.current = null;
           setBidPhase(undefined);
         }
-        if (reading || (!submitted && (e as Error)?.message === "BEHIND")) {
+        if (
+          reading ||
+          (!submitted && (e as Error)?.message === "BEHIND") ||
+          (read && (e as Error)?.message === "NOT_CLAIMED")
+        ) {
           setRefreshError(message(e));
           return;
         }
@@ -636,10 +688,12 @@ export function useSale(t: (en: string, zh: string) => string) {
               setRefreshError(message(readError));
             }
           }
-        } else setError(message(e, preparing));
+        } else setError(message(e, preparing, !!read));
       }
     } finally {
+      read?.cleanup();
       if (current()) {
+        setReadStep(undefined);
         active.current = null;
         cancellable.current = null;
         setBidPhase(undefined);
@@ -711,6 +765,9 @@ export function useSale(t: (en: string, zh: string) => string) {
       setInput(value);
     },
     bidPhase,
+    readStep,
+    readNotice,
+    visibleUntil,
     cancelledBid,
     cancelBid,
     valid,

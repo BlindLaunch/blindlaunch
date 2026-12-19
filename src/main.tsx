@@ -47,6 +47,8 @@ import Recovery from "./Recovery";
 import {
   RoundControls,
   BidProgress,
+  PrivateRead,
+  ReceiptChecks,
   Progress,
   RoundHint,
   BlockStatus,
@@ -549,6 +551,8 @@ function App() {
                         )}
                       </p>
                     </div>
+                  ) : s.readStep ? (
+                    <PrivateRead s={s} t={t} />
                   ) : s.bidPhase ? (
                     <BidProgress s={s} t={t} />
                   ) : preview ? (
@@ -638,6 +642,7 @@ function App() {
                         {t("Available after claim", "领取后可用积分")}
                         <b>{fmt(receipt.credits)}</b>
                       </div>
+                      {s.live && <ReceiptChecks s={s} t={t} />}
                     </div>
                   ) : (
                     <div className="prompt">
@@ -660,7 +665,7 @@ function App() {
                     </div>
                   )}
                   {s.live && <RoundHint t={t} s={s} />}
-                  {!s.bidPhase && (
+                  {!s.bidPhase && !s.readStep && (
                     <div
                       className={
                         !s.live && preview ? "demo-actions" : "single-action"

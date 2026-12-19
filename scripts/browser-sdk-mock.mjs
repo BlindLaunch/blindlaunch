@@ -20,8 +20,11 @@ export function session(signer) {
     },
     permits: {
       grantPermit: async ([address]) => {
+        window.permitCount = (window.permitCount ?? 0) + 1;
         scope = address;
         await window.testPause?.("permit");
+        if (window.rejectPermit)
+          throw Object.assign(Error("Rejected"), { code: 4001 });
       },
     },
     decryption: {
@@ -35,6 +38,13 @@ export function session(signer) {
           scope,
           fields.map((f) => f.encryptedValue),
         );
+        await window.testPause?.("decrypt");
+        window.readsReturned = (window.readsReturned ?? 0) + 1;
+        if (window.wrongFill) {
+          data[fields[1].encryptedValue]--;
+          data[fields[2].encryptedValue]++;
+          data[fields[3].encryptedValue]++;
+        }
         if (window.badReceipt) data[fields[1].encryptedValue] = -1;
         return data;
       },

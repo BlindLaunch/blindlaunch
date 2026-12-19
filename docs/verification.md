@@ -66,6 +66,14 @@ On **Encrypt & submit**, the app checks the contract and available seats before 
 
 **Cancel preparation** stops the submission before wallet handoff. The form keeps the amount for editing in the current page. A delayed proof cannot submit a cancelled bid. After handoff, reject the request in the wallet if needed. If you already approved it, check the transaction status before retrying.
 
+## Reading a private receipt
+
+After a confirmed claim, **Decrypt my receipt** reads the round again and checks the account, participant list and four encrypted handles against the displayed snapshot. The app rejects an older block. Check the contract address before signing the read permit. Stopping the read discards late results. It does not revoke a signed permit or dismiss a wallet prompt.
+
+If signing takes you to another tab, return and select **Continue decryption** within 60 seconds of the permit response. The app waits for this click before requesting plaintext. Leaving during decryption stops the read. Once displayed, the receipt hides after 60 seconds, on Escape or when the tab becomes hidden. These timers control the local display only.
+
+The app checks that the allocation plus refund equals the bid and that remaining credits plus the allocation equal 3,000. In a guided round, the public 600 and 2,400 orders imply a fill of `min(bid, 1200)`. For a regular round, the app can check the lower bound `min(bid, floor(3000 / occupiedSeats))` without knowing the other orders. That check alone cannot confirm the exact split. Expand **How was this checked?** while the receipt is visible to see the applicable checks.
+
 ## Rehearse the browser flow
 
 With Chrome installed, run `npm run test:browser`. This launches fresh browser contexts, builds the app in memory and directs the app's requests to the local Hardhat network. The test adapter reports chain 97 to the UI while the EVM runs on 31337. It replaces the SDK adapter for this build only. The sale contract, app screens, journal parser and receipt checks use project code. The wallet, FHE operations and permit approval are simulated. The test rejects unexpected browser network requests. The local hashes and addresses in the rehearsal images have no public testnet meaning.

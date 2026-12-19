@@ -23,3 +23,24 @@ export function reconcileReceipt(values: readonly unknown[]): Receipt {
     throw Error("Receipt verification failed");
   return { bid, allocation, refund, credits };
 }
+
+// Apply only the public constraints. Never reconstruct other private bids.
+// GuidedLaunch has fixed public bids of 600 and 2400. The open seat can
+// receive at most half of the 2400 remaining after the small order fills.
+export function fillBound(bid: number, guided: boolean, seatCount: number) {
+  if (![1, 2, 3].includes(seatCount) || (guided && seatCount !== 3))
+    throw Error("Receipt verification failed");
+  return Math.min(bid, guided ? 1200 : Math.floor(3000 / seatCount));
+}
+
+export function checkAllocation(
+  receipt: Receipt,
+  guided: boolean,
+  seatCount: number,
+) {
+  const { bid, allocation } = receipt;
+  const bound = fillBound(bid, guided, seatCount);
+  if (guided ? allocation !== bound : allocation < bound)
+    throw Error("Receipt verification failed");
+  return receipt;
+}

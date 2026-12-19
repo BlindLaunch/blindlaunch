@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { useSale } from "./useSale";
 import { short, fmt } from "./model";
+import { fillBound } from "./receipt.mts";
 import { RoundClock } from "./TestnetSetup";
 
 type Props = {
@@ -199,8 +200,158 @@ export function BidProgress({ s, t }: Props) {
   );
 }
 
+export function PrivateRead({ s, t }: Props) {
+  const { phase, stop, resume, deadline } = s.readStep!;
+  const [title, detail] = {
+    check: [
+      t("Checking your claim", "正在核对领取记录"),
+      t(
+        "Checking the round, your account and the encrypted receipt before requesting a signature.",
+        "签名前会核对轮次、当前账号和加密回执。",
+      ),
+    ],
+    permit: [
+      t("Review the read permit", "请核对读取授权"),
+      t(
+        "Check the contract in your wallet before signing. This request reads your receipt and costs no gas.",
+        "请在钱包中核对合约地址后签名。本次仅读取回执，不消耗 Gas。",
+      ),
+    ],
+    resume: [
+      t("Ready to decrypt?", "现在解密回执吗？"),
+      t(
+        "You left this tab during signing. Continue when your screen is private.",
+        "签名期间你离开了本页。确认周围没人能看到你的屏幕后再继续。",
+      ),
+    ],
+    decrypt: [
+      t("Decrypting your receipt", "正在解密回执"),
+      t(
+        "Stay on this tab while we check your allocation and refund. Leaving stops this read.",
+        "正在核对分配和退款。请留在本页，离开会停止读取。",
+      ),
+    ],
+  }[phase];
+  return (
+    <div className="private-read" data-phase={phase}>
+      <div role="status">
+        <h3>
+          {resume ? <EyeOff /> : <RefreshCw className="spin" />}
+          {title}
+        </h3>
+        <p>{detail}</p>
+      </div>
+      <dl>
+        <div>
+          <dt>{t("Wallet", "当前钱包")}</dt>
+          <dd>{short(s.wallet!.account)}</dd>
+        </div>
+        <div>
+          <dt>{t("Round contract", "轮次合约")}</dt>
+          <dd>{s.addr}</dd>
+        </div>
+      </dl>
+      <div className="read-actions">
+        {resume && (
+          <button type="button" className="primary" onClick={resume}>
+            <LockKeyhole />
+            {t("Continue decryption", "继续解密")}
+            {deadline && <SecondsLeft deadline={deadline} t={t} />}
+          </button>
+        )}
+        <button type="button" className="stop-read" onClick={stop}>
+          <X />
+          {t("Stop reading", "停止读取")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SecondsLeft({ deadline, t }: { deadline: number; t: Props["t"] }) {
+  const remaining = () =>
+    Math.min(60, Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+  const [seconds, setSeconds] = useState(remaining);
+  useEffect(() => {
+    const tick = () => setSeconds(remaining());
+    const timer = setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [deadline]);
+  return (
+    <time dateTime={"PT" + seconds + "S"}>
+      {seconds}
+      {t("s", " 秒")}
+    </time>
+  );
+}
+
+export function ReceiptChecks({ s, t }: Props) {
+  const { bid, allocation, credits } = s.receipt!;
+  const bound = fillBound(bid, s.guided, s.players.length);
+  return (
+    <details className="receipt-checks">
+      <summary>{t("How was this checked?", "核对了哪些数据？")}</summary>
+      <p>
+        {s.guided
+          ? t(
+              "The 600-unit example fills in full. You receive your bid up to half of the remaining 2,400 NOVA.",
+              "600 份的示例订单可全额分配。你最多能拿到剩余 2,400 份的一半，认购不足 1,200 份时按认购额分配。",
+            )
+          : t(
+              "We check the minimum fill using the seat count. Other bids stay private, so this check cannot confirm the exact split.",
+              "按参与席位数核对最低份额。其他认购额保密，无法据此还原完整分配。",
+            )}
+      </p>
+      <div>
+        <span>
+          {s.guided
+            ? t("Expected fill", "应分配")
+            : t("Minimum fill", "最低份额")}
+        </span>
+        <b>{fmt(bound)} NOVA</b>
+      </div>
+      <div>
+        <span>{t("Credits left", "剩余积分")}</span>
+        <b>
+          3,000 − {fmt(allocation)} = {fmt(credits)}
+        </b>
+      </div>
+    </details>
+  );
+}
+
 export function RoundHint({ s, t }: Props) {
-  if (s.bidPhase) return null;
+  if (s.bidPhase || s.readStep) return null;
+  if (s.readNotice && !s.stale && s.action === "reveal")
+    return (
+      <div className="round-hint read-notice" role="status">
+        <EyeOff />
+        {
+          {
+            wallet: t(
+              "Read stopped. Reject any open signature request in your wallet.",
+              "已停止读取。如钱包仍在请求签名，请在钱包中拒绝。",
+            ),
+            stopped: t(
+              "Read stopped. Your claim is unchanged.",
+              "已停止读取，不影响已领取的份额。",
+            ),
+            expired: t(
+              "The 60-second window closed. Start a new read when ready.",
+              "已超过 60 秒，请在方便时重新读取。",
+            ),
+            away: t(
+              "Read stopped when you left this tab. Your receipt stays hidden.",
+              "离开本页后已停止读取，回执仍然隐藏。",
+            ),
+          }[s.readNotice]
+        }
+      </div>
+    );
   if (s.cancelledBid && s.action === "join" && !s.stale)
     return (
       <div role="status" className="round-hint bid-stopped">
@@ -214,12 +365,10 @@ export function RoundHint({ s, t }: Props) {
   if (!s.chain || s.tx || s.stale || s.action === "finished") return null;
   if (s.receipt)
     return (
-      <div className="round-hint">
+      <div className="round-hint receipt-clock">
         <EyeOff />
-        {t(
-          "Hidden after 60 seconds or when you leave this tab.",
-          "离开本标签页或 60 秒后自动隐藏。",
-        )}
+        <span>{t("Hides when you leave or in", "离开本页即隐藏，剩余")}</span>
+        <SecondsLeft deadline={s.visibleUntil} t={t} />
       </div>
     );
   if (s.action === "reveal")

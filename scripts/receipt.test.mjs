@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reconcileReceipt } from "../src/receipt.mts";
+import { reconcileReceipt, checkAllocation } from "../src/receipt.mts";
 import { parseJournals, confirmLink } from "../src/journal.mts";
 
 test("SDK receipt values can be integers, bigints or unsigned decimal and hex strings", () => {
@@ -46,6 +46,45 @@ test("rejects excess amounts, incorrect change and unbalanced credits", () => {
     [1800, 1200, 600, 1799],
   ])
     assert.throws(() => reconcileReceipt(values), /verification/);
+});
+
+test("a balanced guided receipt must match the public 600 and 2400 orders", () => {
+  for (const bid of [0, 1, 599, 600, 1199, 1200, 1201, 1800, 3000]) {
+    const fill = Math.min(bid, 1200);
+    const receipt = reconcileReceipt([bid, fill, bid - fill, 3000 - fill]);
+    assert.equal(checkAllocation(receipt, true, 3), receipt);
+  }
+  for (const fill of [1199, 1201]) {
+    const invalid = reconcileReceipt([1800, fill, 1800 - fill, 3000 - fill]);
+    assert.throws(() => checkAllocation(invalid, true, 3), /verification/);
+  }
+  assert.throws(
+    () => checkAllocation(reconcileReceipt([10, 10, 0, 2990]), true, 2),
+    /verification/,
+  );
+});
+test("private seats set a minimum fill without assuming other bid amounts", () => {
+  for (const seats of [1, 2, 3]) {
+    for (const bid of [1, 720, 1000, 1700, 3000]) {
+      const fill = Math.min(bid, 3000 / seats);
+      const valid = reconcileReceipt([bid, fill, bid - fill, 3000 - fill]);
+      assert.equal(checkAllocation(valid, false, seats), valid);
+      assert.throws(
+        () =>
+          checkAllocation(
+            reconcileReceipt([bid, fill - 1, bid - fill + 1, 3001 - fill]),
+            false,
+            seats,
+          ),
+        /verification/,
+      );
+    }
+  }
+  for (const seats of [0, 1.5, 4])
+    assert.throws(
+      () => checkAllocation(reconcileReceipt([10, 10, 0, 2990]), false, seats),
+      /verification/,
+    );
 });
 
 const address = "0x" + "1".repeat(40);

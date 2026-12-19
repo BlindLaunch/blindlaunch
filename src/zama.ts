@@ -1,6 +1,7 @@
 import type { JsonRpcSigner } from "ethers";
 import { reconcileReceipt } from "./receipt.mts";
 import { session } from "./sdk";
+import type { ReceiptRead } from "./receiptRead";
 import type { Receipt } from "./model";
 type Hex = `0x${string}`;
 export async function seal(
@@ -37,13 +38,15 @@ export async function reveal(
   handles: string[],
   signal: AbortSignal,
   checkActive: () => Promise<void>,
+  read: ReceiptRead,
 ): Promise<Receipt> {
   const sdk = session(signer);
   try {
     const contractAddress = address as Hex;
     signal.throwIfAborted();
+    read.beforeSignature();
     await sdk.permits.grantPermit([contractAddress]);
-    signal.throwIfAborted();
+    await read.afterSignature();
     await checkActive();
     signal.throwIfAborted();
     const values = await sdk.decryption.decryptValues(

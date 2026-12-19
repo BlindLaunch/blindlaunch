@@ -995,6 +995,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await capture(c, "permit");
     await receipt(c, "1,200", "600");
     await capture(c, "receipt");
+    await c.page.locator(".receipt-checks summary").click();
+    await c.page
+      .locator(".receipt-checks div")
+      .filter({ hasText: "Minimum fill" })
+      .filter({ hasText: "1,000 NOVA" })
+      .waitFor();
     for (const peer of [a, b]) {
       if (
         await peer.page
@@ -1257,6 +1263,165 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await pause(c, "encrypt", "Encrypt & submit");
     await change(c);
     assert.equal(c.writes, 1);
+  });
+  async function claimedRound() {
+    const c = await client(0);
+    await deploy(c, true);
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    await c.page
+      .locator(".bid .primary")
+      .filter({ hasText: "Decrypt my receipt" })
+      .waitFor();
+    return c;
+  }
+
+  async function visibility({ page }, hidden) {
+    await page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: hidden,
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: hidden ? "hidden" : "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+
+  it("receipt privacy: waits for an explicit return after switching to sign, then hides on Escape", async () => {
+    const c = await claimedRound();
+    const { page } = c;
+    const before = await journal(c);
+    await pause(c, "permit", "Decrypt my receipt");
+    const panel = page.locator(".private-read");
+    assert.equal(
+      await panel.locator("dd").last().textContent(),
+      new URL(page.url()).searchParams.get("sale"),
+    );
+    await visibility(c, true);
+    await page.evaluate(() => window.resumeStep());
+    await visibility(c, false);
+    await page.locator('[data-phase="resume"]').waitFor();
+    assert.equal(c.decryptions, 0);
+    for (const width of [320, 390, 820, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await click(c, "Continue decryption");
+    await page.locator(".results").filter({ hasText: "1,200 NOVA" }).waitFor();
+    await page.locator(".receipt-clock time").waitFor();
+    await page.locator(".receipt-checks summary").click();
+    await page
+      .locator(".receipt-checks div")
+      .filter({ hasText: "Expected fill" })
+      .filter({ hasText: "1,200 NOVA" })
+      .waitFor();
+    await page
+      .locator(".receipt-checks div")
+      .filter({ hasText: "3,000 − 1,200 = 1,800" })
+      .waitFor();
+    assert.equal(await page.evaluate(() => window.permitCount), 1);
+    await page.keyboard.press("Escape");
+    await page.locator(".results").waitFor({ state: "hidden" });
+    assert.equal(await journal(c), before);
+    assert.equal(c.decryptions, 1);
+    assert.equal(c.writes, 4);
+  });
+  it("receipt privacy: expires a paused permit without decrypting or opening another prompt", async () => {
+    const c = await claimedRound();
+    const { page } = c;
+    await page.clock.install();
+    await pause(c, "permit", "Decrypt my receipt");
+    await visibility(c, true);
+    await visibility(c, false);
+    await page.evaluate(() => window.resumeStep());
+    await page.locator('[data-phase="resume"]').waitFor();
+    await page.clock.fastForward(35000);
+    assert.ok(
+      parseInt(await page.locator(".read-actions time").innerText()) <= 25,
+    );
+    await page.clock.fastForward(26000);
+    await page.getByText(/60-second window closed/).waitFor();
+    assert.equal(await page.evaluate(() => window.permitCount), 1);
+    assert.equal(c.decryptions, 0);
+    assert.equal(c.writes, 4);
+  });
+  it("receipt privacy: a stopped signature cannot trigger decryption even after a retry", async () => {
+    const c = await claimedRound();
+    const { page } = c;
+    await pause(c, "permit", "Decrypt my receipt");
+    await page.locator(".stop-read").click();
+    await page.getByText(/Reject any open signature/).waitFor();
+    await page.evaluate(() => {
+      window.pauseAt = "";
+      window.rejectPermit = true;
+    });
+    await click(c, "Decrypt my receipt");
+    await page.getByText("Wallet request cancelled.").waitFor();
+    await page.evaluate(() => {
+      window.rejectPermit = false;
+      window.resumeStep();
+    });
+    await receipt(c, "1,200", "600");
+    await visibility(c, true);
+    await visibility(c, false);
+    await page.locator(".results").waitFor({ state: "hidden" });
+    assert.equal(c.decryptions, 1);
+    assert.equal(c.writes, 4);
+  });
+  it("receipt privacy: drops a late plaintext result after leaving, cancelling or navigating back", async () => {
+    const c = await claimedRound();
+    const { page } = c;
+    const before = await journal(c);
+    for (const [index, how] of ["leave", "stop", "pagehide"].entries()) {
+      await pause(c, "decrypt", "Decrypt my receipt");
+      if (how === "stop") await page.locator(".stop-read").click();
+      else if (how === "pagehide")
+        await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+      else {
+        await visibility(c, true);
+        await visibility(c, false);
+      }
+      await page.locator(".read-notice").waitFor();
+      await page.evaluate(() => window.resumeStep());
+      await page.waitForFunction((n) => window.readsReturned === n, index + 1);
+      assert.equal(await page.locator(".results").count(), 0);
+      assert.equal(await journal(c), before);
+    }
+    await page.evaluate(() => {
+      window.pauseAt = "";
+    });
+    await receipt(c, "1,200", "600");
+    assert.equal(c.writes, 4);
+  });
+  it("receipt privacy: rejects a balanced but incorrect guided fill and a stale claim", async () => {
+    const c = await claimedRound();
+    const { page } = c;
+    c.earlierBlock =
+      "0x" + ((await ethers.provider.getBlockNumber()) - 1).toString(16);
+    await click(c, "Decrypt my receipt");
+    await page.getByText(/node has not caught up/).waitFor();
+    assert.equal(await page.evaluate(() => window.permitCount), undefined);
+    c.earlierBlock = undefined;
+    await click(c, "Refresh round");
+    await page.evaluate(() => {
+      window.wrongFill = true;
+    });
+    await click(c, "Decrypt my receipt");
+    await page.getByText(/Receipt values did not reconcile/).waitFor();
+    assert.equal(await page.locator(".results").count(), 0);
+    await page.evaluate(() => {
+      window.wrongFill = false;
+    });
+    await receipt(c, "1,200", "600");
+    assert.equal(c.writes, 4);
   });
   it("rejects an inconsistent receipt and stops decryption when the permit account changes", async () => {
     const c = await client(0);
