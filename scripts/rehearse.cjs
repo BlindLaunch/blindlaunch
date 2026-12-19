@@ -2073,11 +2073,21 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const url = await deploy(a, true);
     const c = await client(1, url, true);
     const { page } = c;
+    // Install before the observer starts. Jumping while a fetch is in flight
+    // would advance the network timeout too. A different block proves the
+    // scheduled refresh finished, unlike an enabled button from a prior render.
     await page.clock.install();
-    await page.locator(".watch form button").click();
-    await page.locator(".watch form button:enabled").waitFor();
+    await page.reload();
+    const block = await ethers.provider.getBlockNumber();
+    const observed = (n) =>
+      page
+        .locator(".invite-time")
+        .getByText("Block #" + n, { exact: true })
+        .waitFor();
+    await observed(block);
+    await network.provider.send("evm_mine");
     await page.clock.fastForward(610000);
-    await page.locator(".watch form button:enabled").waitFor();
+    await observed(block + 1);
     await page.locator('.invite-panel[data-phase="open"]').waitFor();
     await network.provider.send("evm_increaseTime", [601]);
     await network.provider.send("evm_mine");
