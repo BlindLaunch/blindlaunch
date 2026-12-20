@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -16,10 +16,14 @@ import { allocate, type Bids } from "./allocation.mts";
 import { pair, targets } from "./fillRange.mts";
 import FillChart, { TargetResult } from "./FillChart";
 import { fmt, short } from "./model";
-import type { runComparison } from "./paired.mts";
+import {
+  matchingSteps,
+  reviewFailure,
+  ReviewStatus,
+  type Review,
+} from "./Review";
 import "./evidence.css";
 import "./comparison.css";
-type Report = Awaited<ReturnType<typeof runComparison>>;
 type Translate = (en: string, zh: string) => string;
 const books = pair.map(allocate);
 
@@ -28,53 +32,26 @@ export default function Comparison({
   visible,
   simulate,
   showTrace,
+  review,
 }: {
   t: Translate;
   visible: boolean;
+  review: Review;
   simulate: (bids: Bids) => void;
   showTrace: () => void;
 }) {
   const [revealed, show] = useState(false);
   const [target, pick] = useState<number>(1100);
   const [first, setFirst] = useState(pair[0][0]);
-  const [previous, markPrevious] = useState(false);
-  const [report, save] = useState<Report>();
-  const [busy, working] = useState(false);
-  const [failed, fail] = useState(false);
-  const job = useRef<AbortController | null>(null);
-  function cancel() {
-    job.current?.abort();
-    job.current = null;
-    working(false);
-  }
-  useEffect(() => {
-    if (!visible) cancel();
-    return () => job.current?.abort();
-  }, [visible]);
-  async function compare() {
-    if (job.current) return;
-    const control = new AbortController();
-    job.current = control;
-    working(true);
-    fail(false);
-    if (report) markPrevious(true);
-    try {
-      const { runComparison } = await import("./paired.mts");
-      control.signal.throwIfAborted();
-      const result = await runComparison(control.signal);
-      if (!control.signal.aborted) {
-        save(result);
-        markPrevious(false);
-      }
-    } catch {
-      if (!control.signal.aborted) fail(true);
-    } finally {
-      if (job.current === control) {
-        job.current = null;
-        working(false);
-      }
-    }
-  }
+  const {
+    reports,
+    progress: busy,
+    failed,
+    previous,
+    cancel,
+    run: compare,
+  } = review;
+  const report = reports?.pair;
   if (!visible) return null;
   const [a, b] = books.map((book) => book.orders[2].allocation);
   const finding =
@@ -225,15 +202,6 @@ export default function Comparison({
           )}
         </small>
       </section>
-      {revealed && (
-        <FillChart
-          t={t}
-          first={first}
-          setFirst={setFirst}
-          target={target}
-          simulate={simulate}
-        />
-      )}
       <section className="pair-run panel">
         <div>
           <h2>
@@ -241,8 +209,8 @@ export default function Comparison({
           </h2>
           <p>
             {t(
-              "Only the two fixed examples run here. Two read-only calls check six claims and permissions on 24 encrypted fields at one block. No wallet or decryption.",
-              "只复核固定样例 A、B。同一区块的两次只读模拟检查六次领取和 24 个加密字段的权限。无需钱包，不解密金额。",
+              "Four read-only calls check six claims, permissions on 24 fields and gas for eight steps at one block. Fixed samples only. No wallet or decryption.",
+              "只用固定样例，在同一区块做四次只读模拟，核验六次领取、24 个加密字段的权限和八步 Gas 消耗。无需钱包，不解密金额。",
             )}
           </p>
         </div>
@@ -258,12 +226,21 @@ export default function Comparison({
             {t("Check both rounds", "复核两轮")}
           </button>
         )}
+        {busy && <ReviewStatus progress={busy} t={t} />}
         {failed && (
           <p className="pair-line" role="alert">
-            {t(
-              "Could not verify both calls at the same block. Retry or inspect the saved access and gas report below.",
-              "未能在同一区块确认两轮，请重试或查看下方已保存的权限与 Gas 报告。",
-            )}
+            <span>
+              {reviewFailure(failed, t)}{" "}
+              {report
+                ? t(
+                    "Showing the last successful check.",
+                    "下方保留上次成功记录。",
+                  )
+                : t(
+                    "Retry or open the saved example below.",
+                    "可重试或查看下方已保存的样例。",
+                  )}
+            </span>
           </p>
         )}
         {report && (
@@ -273,7 +250,7 @@ export default function Comparison({
               {previous
                 ? t("Last successful check", "上次成功复核")
                 : t("Both passed", "两轮通过")}{" "}
-              · 24 / 24 · {report.elapsedSeconds}s
+              · {t("24 fields", "24 个字段")}
             </b>
             <a
               href={"https://testnet.bscscan.com/block/" + report.block}
@@ -299,10 +276,37 @@ export default function Comparison({
           </div>
         )}
         <button className="inspect-trace" onClick={showTrace}>
-          {t("Inspect access and gas", "查看权限与 Gas 报告")}
+          {reports ? (
+            <>
+              <span>
+                {t("View permissions and gas", "查看权限与 Gas")} · #
+                {reports.trace.block}
+              </span>
+              <strong>
+                {matchingSteps(reports.trace.rounds)} / 8{" "}
+                {t("gas readings match", "步 Gas 相同")}
+              </strong>
+            </>
+          ) : busy ? (
+            t(
+              "Follow this check in Access & gas",
+              "到「权限与 Gas」查看本次复核进度",
+            )
+          ) : (
+            t("View saved permissions and gas", "查看已保存的权限与 Gas 样例")
+          )}
           <ChevronRight />
         </button>
       </section>
+      {revealed && (
+        <FillChart
+          t={t}
+          first={first}
+          setFirst={setFirst}
+          target={target}
+          simulate={simulate}
+        />
+      )}
     </div>
   );
 }

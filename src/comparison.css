@@ -367,6 +367,73 @@
   padding-top: 12px;
   color: var(--mint);
   border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  text-align: left;
+  gap: 8px;
+  min-height: 40px;
+}
+.pair-run .pair-line[role="alert"] span {
+  font: inherit;
+  color: inherit;
+}
+.inspect-trace strong {
+  font: 600 13px var(--number);
+  letter-spacing: 0;
+  padding: 5px 9px;
+  background: #192630;
+  border-radius: 7px;
+  color: #c0d2dc;
+  margin-left: auto;
+}
+.review-progress {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 0 4px;
+  font-size: 13px;
+  color: var(--mint);
+}
+.review-progress b {
+  font-weight: 500;
+}
+.review-progress span {
+  font: 500 12px var(--number);
+  color: #c0d2dc;
+}
+.review-progress div {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 5px;
+}
+.review-progress i {
+  flex: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: #283842;
+}
+.review-progress i.active {
+  background: var(--mint);
+}
+@media (max-width: 540px) {
+  .inspect-trace strong {
+    margin-left: 0;
+  }
+  .inspect-trace span {
+    flex-basis: 100%;
+  }
+  .comparison .pair-line[role="status"] b {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .comparison .pair-line[role="status"] span {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .inspect-trace svg {
+    margin-left: auto;
+  }
 }
 .inspect-trace svg {
   width: 14px;

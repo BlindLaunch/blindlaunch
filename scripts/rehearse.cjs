@@ -744,40 +744,113 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const c = await client(0, origin + "/#compare", true);
     const { page } = c;
     const probe = require("../artifacts/contracts/test/CallProbe.sol/CallProbe.json");
+    const trace = require("../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json");
+    const { saleRuntimeHash } = require("../fixtures/trace.json");
     const calls = [];
+    let block = "0x64";
+    let release;
+    const barrier = new Promise((resolve) => {
+      release = resolve;
+    });
     let offline = false;
     await page.route("https://*.bnbchain.org/**", async (route) => {
-      if (offline) return route.abort();
       const { id, method, params } = route.request().postDataJSON();
-      if (method === "eth_call") calls.push(params);
+      if (method === "eth_call") {
+        calls.push(params);
+        if (params[0].data.startsWith(trace.bytecode)) {
+          if (offline) return route.abort();
+          const digest = ethers.keccak256(
+            "0x" + params[0].data.slice(trace.bytecode.length),
+          );
+          const gas = Array(8).fill(10);
+          if (calls.length % 2 === 0) gas[5]++;
+          const result = ethers.AbiCoder.defaultAbiCoder().encode(
+            ["uint32", "bytes32", "bytes32", "uint256[3]", "uint256[8]"],
+            [0x424c0001, saleRuntimeHash, digest, [6, 6, 12], gas],
+          );
+          return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+        }
+      }
+      if (
+        method === "eth_getBlockByNumber" &&
+        params[0] !== "latest" &&
+        block === "0x64"
+      )
+        await barrier;
       const result =
         method === "eth_chainId"
           ? "0x61"
           : method === "eth_getBlockByNumber"
-            ? { number: "0x64", hash: "0x" + "b".repeat(64) }
+            ? { number: block, hash: "0x" + "b".repeat(64) }
             : probe.deployedBytecode;
       return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
     });
     const run = page.locator(".pair-run button.pair-action");
-    const status = page.locator(".pair-run [role=status]");
+    const status = page.locator(".pair-line[role=status]");
     await run.click();
+    await page
+      .locator(".review-progress")
+      .filter({ hasText: "Confirming" })
+      .waitFor();
+    assert.equal(await status.count(), 0);
+    await page.locator(".inspect-trace").click();
+    await page
+      .locator(".trace .review-progress")
+      .filter({ hasText: "#100" })
+      .waitFor();
+    assert.match(
+      await page.locator(".trace-source").innerText(),
+      /Saved example/,
+    );
+    release();
+    await page.locator(".trace-source .fresh").waitFor();
+    const source = page.locator(".trace-source");
+    assert.match(await source.innerText(), /#100/);
+    assert.match(await page.locator(".gas-panel .pill").innerText(), /7 \/ 8/);
+    const read = async (link) =>
+      JSON.parse(
+        decodeURIComponent((await link.getAttribute("href")).split(",")[1]),
+      );
+    const meter = await read(source.locator("a[download]"));
+    await page.locator(".trace-link").click();
     await status.waitFor();
-    assert.equal(calls.length, 2);
+    const result = await read(status.locator("a[download]"));
+    assert.equal(result.blockHash, meter.blockHash);
+    assert.equal(result.block, meter.block);
+    assert.deepEqual(
+      result.inputs,
+      meter.rounds.map((r) => r.inputHash),
+    );
+    assert.match(await page.locator(".inspect-trace").innerText(), /7 \/ 8/);
+    assert.equal(calls.length, 4);
     assert.ok(
       calls.every(
-        ([tx, block]) => tx.data.startsWith(probe.bytecode) && block === "0x64",
+        ([tx, tag], i) =>
+          tx.data.startsWith(i < 2 ? probe.bytecode : trace.bytecode) &&
+          tag === "0x64",
       ),
     );
     assert.notEqual(calls[0][0].data, calls[1][0].data);
     await page.locator(".pair-intro .primary").click();
     await page.locator(".fill-plot input").press("End");
+    block = "0x65";
     await run.click();
-    await page
-      .locator(".pair-run [role=status] b:not(.older-report)")
-      .waitFor();
-    assert.deepEqual(calls.slice(2), calls.slice(0, 2));
+    await status.filter({ hasText: "#101" }).waitFor();
+    assert.equal(calls.length, 8);
+    assert.ok(calls.slice(4).every(([, tag]) => tag === "0x65"));
+    assert.deepEqual(
+      calls
+        .slice(4)
+        .map(([tx]) => tx.data)
+        .sort(),
+      calls
+        .slice(0, 4)
+        .map(([tx]) => tx.data)
+        .sort(),
+    );
     const download = status.locator("a[download]");
     const previous = await download.getAttribute("href");
+    block = "0x66";
     offline = true;
     await run.click();
     await page.locator(".pair-run [role=alert]").waitFor();
@@ -788,10 +861,17 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(await download.getAttribute("href"), previous);
     await page.locator(".inspect-trace").click();
     assert.match(page.url(), /#trace$/);
-    assert.match(
-      await page.locator(".trace-source").innerText(),
-      /Saved example/,
-    );
+    assert.match(await page.locator(".trace-source").innerText(), /#101/);
+    await page.locator(".trace-failure").waitFor();
+    assert.equal((await read(source.locator("a[download]"))).block, 101);
+    assert.equal(await source.locator(".fresh").count(), 0);
+    offline = false;
+    await page.locator(".trace .pair-intro .primary").click();
+    await source.locator(".fresh").waitFor();
+    assert.match(await source.innerText(), /#102/);
+    await page.locator(".trace-link").click();
+    assert.equal((await read(download)).block, 102);
+    assert.equal(await page.locator(".pair-run [role=alert]").count(), 0);
     assert.equal(c.requests, 0);
     assert.equal(c.writes, 0);
   });

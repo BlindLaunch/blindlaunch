@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AbiCoder, keccak256, concat } from "ethers";
-import { decodeTrace, runTrace } from "../src/trace.mts";
+import probe from "../artifacts/contracts/test/CallProbe.sol/CallProbe.json" with { type: "json" };
+import { decodeTrace, runReview, runTrace } from "../src/trace.mts";
 import { operations } from "../src/traceKeys.mts";
 import trace from "../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json" with { type: "json" };
 import sale from "../artifacts/contracts/BlindLaunch.sol/BlindLaunch.json" with { type: "json" };
@@ -123,4 +124,97 @@ test("aborting before the trace makes no RPC requests", async (t) => {
   });
   await assert.rejects(runTrace(AbortSignal.abort()), { name: "AbortError" });
   assert.equal(spy.mock.callCount(), 0);
+});
+
+test("review retries all four calls on a new block if the first block changes", async (t) => {
+  const headers = [
+    { number: "0x64", hash: digest },
+    { number: "0x65", hash: runtime },
+  ];
+  const calls = [];
+  const steps = [];
+  let attempt = -1;
+  const response = (result) => Response.json({ id: 1, jsonrpc: "2.0", result });
+  t.mock.method(globalThis, "fetch", async (_url, opts) => {
+    const { method, params } = JSON.parse(opts.body);
+    if (method === "eth_chainId") return response("0x61");
+    if (method === "eth_getBlockByNumber") {
+      if (params[0] === "latest") return response(headers[++attempt]);
+      assert.equal(params[0], headers[attempt].number);
+      return response({ ...headers[attempt], hash: runtime });
+    }
+    assert.equal(method, "eth_call");
+    const [{ data }, number] = params;
+    assert.equal(number, headers[attempt].number);
+    calls.push({ data, number });
+    if (data.startsWith(probe.bytecode))
+      return response(probe.deployedBytecode);
+    assert.ok(data.startsWith(trace.bytecode));
+    return response(
+      encode({
+        inputs: keccak256("0x" + data.slice(trace.bytecode.length)),
+        gas: Array(8).fill(attempt + 10),
+      }),
+    );
+  });
+  const { pair, trace: meter } = await runReview(
+    new AbortController().signal,
+    (p) => steps.push(p),
+  );
+  assert.equal(calls.length, 8);
+  assert.deepEqual(
+    calls.slice(4).map((c) => c.data),
+    calls.slice(0, 4).map((c) => c.data),
+  );
+  assert.deepEqual(
+    steps.map((p) => p.step),
+    [
+      "connecting",
+      "claims",
+      "meter",
+      "confirm",
+      "connecting",
+      "claims",
+      "meter",
+      "confirm",
+    ],
+  );
+  assert.equal(pair.block, 101);
+  assert.equal(pair.blockHash, runtime);
+  assert.equal(meter.block, pair.block);
+  assert.equal(meter.blockHash, pair.blockHash);
+  assert.deepEqual(
+    meter.rounds.map((r) => r.inputHash),
+    pair.inputs,
+  );
+  assert.deepEqual(
+    meter.rounds.map((r) => r.sum),
+    [88, 88],
+  );
+});
+
+test("cancelling or failing after the claims check never returns a partial review", async (t) => {
+  const headers = { number: "0x64", hash: digest };
+  const controller = new AbortController();
+  let traces = 0;
+  t.mock.method(globalThis, "fetch", async (_url, opts) => {
+    const { method, params } = JSON.parse(opts.body);
+    const response = (result) =>
+      Response.json({ id: 1, jsonrpc: "2.0", result });
+    if (method === "eth_chainId") return response("0x61");
+    if (method === "eth_getBlockByNumber") return response(headers);
+    if (params[0].data.startsWith(probe.bytecode))
+      return response(probe.deployedBytecode);
+    traces++;
+    return response("0x");
+  });
+  await assert.rejects(
+    runReview(controller.signal, (p) => {
+      if (p.step === "meter") controller.abort();
+    }),
+    { name: "AbortError" },
+  );
+  assert.equal(traces, 0);
+  await assert.rejects(runReview(new AbortController().signal), /TRACE_FORMAT/);
+  assert.ok(traces > 0);
 });

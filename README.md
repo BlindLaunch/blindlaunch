@@ -2,7 +2,7 @@
 
 BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB Privacy Hackathon. A public launchpad can show how many places are taken without publishing the size of each order. The sale uses a fixed price, an encrypted per-wallet cap and private receipts.
 
-**Start with [the judge walkthrough](docs/judge.md)** or [compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Two rounds have the same demand, the same last bid and different allocations. Switch to **Access & gas** to replay both sets of encrypted inputs on BSC Testnet and see permissions at three stages, side by side with gas use. [Verification notes](docs/verification.md) explain what the tests establish.
+**Start with [the judge walkthrough](docs/judge.md)** or [compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Two rounds have the same demand, the same last bid and different allocations. Select **Check both rounds** to replay the fixed encrypted samples on BSC Testnet. **View permissions and gas** opens the same block’s results for all three stages and eight gas measurements. [Verification notes](docs/verification.md) explain what the tests establish.
 
 **Status – December 17, 2026**
 

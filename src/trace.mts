@@ -3,7 +3,7 @@ import trace from "../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json" w
 import sale from "./saleBuild.mts";
 import first from "./standardSample.mts";
 import second from "../fixtures/comparison.json" with { type: "json" };
-import { atBlock, parseRun } from "./replay.mts";
+import { atBlock, parseRun, preparePair, type Reader } from "./replay.mts";
 
 import { stages, operations } from "./traceKeys.mts";
 const abi = AbiCoder.defaultAbiCoder();
@@ -54,7 +54,7 @@ export function decodeTrace(result: string, expected: string) {
   };
 }
 
-export async function runTrace(signal: AbortSignal) {
+function prepareTrace() {
   const runs = [prepare(first), prepare(second)];
   if (
     runs[0].tx.from !== runs[1].tx.from ||
@@ -62,31 +62,64 @@ export async function runTrace(signal: AbortSignal) {
       6
   )
     throw Error("PAIR");
+  return async (reader: Reader) => {
+    const rounds = await Promise.all(
+      runs.map(async ({ tx, digest, inputHash, callHash }) => ({
+        inputHash,
+        callHash,
+        ...decodeTrace(await reader.call(tx), digest),
+      })),
+    );
+    return {
+      schema: "blindlaunch-trace-v1" as const,
+      chainId: 97,
+      block: reader.block,
+      blockHash: reader.blockHash,
+      recordedAt: new Date().toISOString(),
+      saleRuntimeHash: runtimeHash,
+      traceCreationHash: meterHash,
+      from: runs[0].tx.from,
+      rounds,
+      scope:
+        "Two isolated eth_call executions. Field counts repeat handles across stages. Each check covers holder, sale, both peers and public access. Gas deltas measure selected EVM operations inside one call per round, including wrapper calls and warm state. No fee quote, private amounts, decryption or transactions.",
+    };
+  };
+}
+
+export async function runTrace(signal: AbortSignal) {
+  return atBlock(signal, prepareTrace(), undefined, true);
+}
+
+export type ReviewStep = "connecting" | "claims" | "meter" | "confirm";
+export type ReviewProgress = { step: ReviewStep; block?: number };
+
+export async function runReview(
+  signal: AbortSignal,
+  progress?: (update: ReviewProgress) => void,
+) {
+  signal.throwIfAborted();
+  const probe = preparePair(
+    parseRun(JSON.stringify(first)),
+    parseRun(JSON.stringify(second)),
+  );
+  const measure = prepareTrace();
+  // Keep both reports inside a single attempt. A new provider must repeat all four calls.
   return atBlock(
     signal,
     async (reader) => {
-      const rounds = await Promise.all(
-        runs.map(async ({ tx, digest, inputHash, callHash }) => ({
-          inputHash,
-          callHash,
-          ...decodeTrace(await reader.call(tx), digest),
-        })),
-      );
-      return {
-        schema: "blindlaunch-trace-v1" as const,
-        chainId: 97,
-        block: reader.block,
-        blockHash: reader.blockHash,
-        recordedAt: new Date().toISOString(),
-        saleRuntimeHash: runtimeHash,
-        traceCreationHash: meterHash,
-        from: runs[0].tx.from,
-        rounds,
-        scope:
-          "Two isolated eth_call executions. Field counts repeat handles across stages. Each check covers holder, sale, both peers and public access. Gas deltas measure selected EVM operations inside one call per round, including wrapper calls and warm state. No fee quote, private amounts, decryption or transactions.",
-      };
+      const { block } = reader;
+      progress?.({ step: "claims", block });
+      signal.throwIfAborted();
+      const pair = await probe(reader);
+      signal.throwIfAborted();
+      progress?.({ step: "meter", block });
+      signal.throwIfAborted();
+      const trace = await measure(reader);
+      signal.throwIfAborted();
+      progress?.({ step: "confirm", block });
+      return { pair, trace };
     },
-    undefined,
+    () => progress?.({ step: "connecting" }),
     true,
   );
 }

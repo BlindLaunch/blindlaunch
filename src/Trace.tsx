@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -12,7 +12,12 @@ import {
 import recorded from "../fixtures/trace.json";
 import { fmt } from "./model";
 import { operations, stages } from "./traceKeys.mts";
-import type { TraceReport } from "./trace.mts";
+import {
+  matchingSteps,
+  reviewFailure,
+  ReviewStatus,
+  type Review,
+} from "./Review";
 import "./trace.css";
 
 type Translate = (en: string, zh: string) => string;
@@ -21,45 +26,16 @@ export default function Trace({
   t,
   visible,
   showBids,
+  review,
 }: {
   t: Translate;
   visible: boolean;
+  review: Review;
   showBids: () => void;
 }) {
-  const [live, update] = useState<TraceReport>();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
   const [selected, select] = useState(0);
-  const job = useRef<AbortController | null>(null);
-  function cancel() {
-    job.current?.abort();
-    job.current = null;
-    setPending(false);
-  }
-  useEffect(() => {
-    if (!visible) cancel();
-    return () => job.current?.abort();
-  }, [visible]);
-  async function run() {
-    if (job.current) return;
-    const controller = new AbortController();
-    job.current = controller;
-    setError(false);
-    setPending(true);
-    try {
-      const { runTrace } = await import("./trace.mts");
-      controller.signal.throwIfAborted();
-      const result = await runTrace(controller.signal);
-      if (!controller.signal.aborted) update(result);
-    } catch {
-      if (!controller.signal.aborted) setError(true);
-    } finally {
-      if (job.current === controller) {
-        job.current = null;
-        setPending(false);
-      }
-    }
-  }
+  const { reports, progress: pending, failed: error, cancel, run } = review;
+  const live = reports?.trace;
   if (!visible) return null;
   const report = live ?? recorded;
   const [a, b] = report.rounds;
@@ -95,7 +71,7 @@ export default function Trace({
     ...["1", "2", "3"].map((n) => t("Claim ", "领取 ") + n),
   ];
   const max = Math.max(...operations.flatMap((op) => [a.gas[op], b.gas[op]]));
-  const same = operations.filter((op) => a.gas[op] === b.gas[op]).length;
+  const same = matchingSteps(report.rounds);
   return (
     <div className="trace">
       <section className="pair-intro">
@@ -107,8 +83,8 @@ export default function Trace({
           <h1>{t("Different fills. Same gas?", "份额不同，Gas 会变吗？")}</h1>
           <p>
             {t(
-              "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Replay both encrypted examples at one block to compare access and gas.",
-              "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。在同一区块重跑两组加密样例，对比权限与 Gas。",
+              "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Check both encrypted examples at one block. The comparison page shares this result.",
+              "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。两组加密样例在同一区块复核，结果与「隐私对照」同步。",
             )}
           </p>
         </div>
@@ -127,9 +103,10 @@ export default function Trace({
           )}
         </button>
       </section>
+      {pending && <ReviewStatus progress={pending} t={t} />}
       <div className="trace-source">
         <div role="status" aria-live="polite">
-          <b className={live ? "fresh" : ""}>
+          <b className={live && !review.previous ? "fresh" : ""}>
             {live
               ? t("Last successful run", "最近成功记录")
               : t("Saved example", "已保存样例")}
@@ -142,9 +119,6 @@ export default function Trace({
             #{report.block}
             <ArrowUpRight />
           </a>
-          {pending && (
-            <span>{t("Checking a new block…", "正在核对新区块…")}</span>
-          )}
         </div>
         <a
           download={"BlindLaunch-trace-" + report.block + ".json"}
@@ -159,10 +133,13 @@ export default function Trace({
       </div>
       {error && (
         <p className="trace-failure" role="alert">
-          {t(
-            "New check failed. The previous report is still shown. Check your connection or retry.",
-            "本次复核未通过，仍在显示先前的报告。请检查网络后重试。",
-          )}
+          {reviewFailure(error, t)}{" "}
+          {live
+            ? t(
+                "Showing the last successful check.",
+                "仍显示上次成功的复核记录。",
+              )
+            : t("Showing the saved example.", "仍显示已保存的样例。")}
         </p>
       )}
       <div className="grid">
@@ -261,8 +238,8 @@ export default function Trace({
           </table>
           <small>
             {t(
-              "Each round runs in a single call with shared state and helper contracts. Gas for separate transactions may differ. These results apply to this pair only.",
-              "每轮在一次调用内运行，包含辅助合约调用并共享已访问的状态。分笔交易的费用可能不同。结果仅限本次样例。",
+              "Each gas measurement covers one step within a single call per round, including helper contracts. Gas for separate transactions may differ. These results apply to this pair only.",
+              "每轮的八项 Gas 数据来自同一次只读调用，包含辅助合约调用并共享已访问的状态。分笔交易的费用可能不同。结果仅限本次样例。",
             )}
           </small>
           <button className="trace-link" onClick={showBids}>

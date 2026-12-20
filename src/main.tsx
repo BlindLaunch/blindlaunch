@@ -35,6 +35,7 @@ import Orbit from "./Orbit";
 import Verifier from "./Verifier";
 import Comparison from "./Comparison";
 import Trace from "./Trace.tsx";
+import { useReview } from "./Review";
 import Invitation from "./Invitation";
 import { usePublicRound } from "./usePublicRound";
 import TransactionList from "./TransactionList";
@@ -98,6 +99,7 @@ function App() {
   const compare = page === "compare";
   const verify = page === "verify" || page === "verify-b";
   const trace = page === "trace";
+  const review = useReview(compare || trace);
   const lab = verify || compare || trace;
   function choose(mode: Page) {
     setPage(mode);
@@ -417,6 +419,7 @@ function App() {
           showPair={() => goTop("compare")}
         />
         <Comparison
+          review={review}
           t={t}
           visible={compare}
           showTrace={() => goTop("trace")}
@@ -431,7 +434,12 @@ function App() {
               );
           }}
         />
-        <Trace t={t} visible={trace} showBids={() => goTop("compare")} />
+        <Trace
+          review={review}
+          t={t}
+          visible={trace}
+          showBids={() => goTop("compare")}
+        />
         {s.live && s.saved ? (
           <Recovery key={s.saved.address} s={s} t={t} start={wallets.start} />
         ) : s.live && !s.addr ? (

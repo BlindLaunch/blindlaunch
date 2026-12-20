@@ -249,7 +249,7 @@ export async function checkRound(
   };
 }
 
-export async function checkPair(a: Inputs, b: Inputs, signal: AbortSignal) {
+export function preparePair(a: Inputs, b: Inputs) {
   const start = performance.now();
   const first = prepare(a),
     second = prepare(b);
@@ -258,31 +258,30 @@ export async function checkPair(a: Inputs, b: Inputs, signal: AbortSignal) {
     new Set([...a.handles, ...b.handles].map((x) => x.toLowerCase())).size !== 6
   )
     throw Error("PAIR");
-  return atBlock(
-    signal,
-    async (reader) => {
-      const both = await Promise.all([
-        reader.call(first.tx),
-        reader.call(second.tx),
-      ]);
-      if (both.some((result) => result !== probe.deployedBytecode))
-        throw Error("RUNTIME");
-      return {
-        schema: "blindlaunch-pair-v1",
-        chainId: 97,
-        block: reader.block,
-        blockHash: reader.blockHash,
-        recordedAt: new Date().toISOString(),
-        elapsedSeconds: Math.round((performance.now() - start) / 100) / 10,
-        from: first.tx.from,
-        inputs: [first.inputHash, second.inputHash],
-        saleRuntimeHash: saleRuntime,
-        probeRuntimeHash: runtime,
-        scope:
-          "Two isolated eth_call simulations. Execution and ACL checks only. No plaintext decrypted or transaction sent.",
-      };
-    },
-    undefined,
-    true,
-  );
+  return async (reader: Reader) => {
+    const both = await Promise.all([
+      reader.call(first.tx),
+      reader.call(second.tx),
+    ]);
+    if (both.some((result) => result !== probe.deployedBytecode))
+      throw Error("RUNTIME");
+    return {
+      schema: "blindlaunch-pair-v1",
+      chainId: 97,
+      block: reader.block,
+      blockHash: reader.blockHash,
+      recordedAt: new Date().toISOString(),
+      elapsedSeconds: Math.round((performance.now() - start) / 100) / 10,
+      from: first.tx.from,
+      inputs: [first.inputHash, second.inputHash],
+      saleRuntimeHash: saleRuntime,
+      probeRuntimeHash: runtime,
+      scope:
+        "Two isolated eth_call simulations. Execution and ACL checks only. No plaintext decrypted or transaction sent.",
+    };
+  };
+}
+
+export async function checkPair(a: Inputs, b: Inputs, signal: AbortSignal) {
+  return atBlock(signal, preparePair(a, b), undefined, true);
 }
