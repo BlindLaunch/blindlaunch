@@ -51,7 +51,7 @@ export default function Comparison({
     cancel,
     run: compare,
   } = review;
-  const report = reports?.pair;
+  const report = review.reference ? undefined : reports?.pair;
   if (!visible) return null;
   const [a, b] = books.map((book) => book.orders[2].allocation);
   const finding =
@@ -221,9 +221,15 @@ export default function Comparison({
             <X />
           </button>
         ) : (
-          <button className="pair-action" onClick={compare}>
+          <button
+            className="pair-action"
+            disabled={review.opening}
+            onClick={compare}
+          >
             <Fingerprint />
-            {t("Check both rounds", "复核两轮")}
+            {review.reference
+              ? t("Compare at latest block", "在最新区块对照")
+              : t("Check both rounds", "复核两轮")}
           </button>
         )}
         {busy && <ReviewStatus progress={busy} t={t} />}
@@ -276,22 +282,31 @@ export default function Comparison({
           </div>
         )}
         <button className="inspect-trace" onClick={showTrace}>
-          {reports ? (
+          {busy ? (
+            t(
+              "Follow this check in Access & gas",
+              "到「权限与 Gas」查看本次复核进度",
+            )
+          ) : review.reference ? (
+            t("Review saved block #", "复核已保存的区块 #") +
+            review.reference.target.block
+          ) : reports ? (
             <>
               <span>
                 {t("View permissions and gas", "查看权限与 Gas")} · #
                 {reports.trace.block}
               </span>
+              {review.comparison && !previous && (
+                <span>
+                  {review.comparison.matched} / 16{" "}
+                  {t("match the report", "项与报告相符")}
+                </span>
+              )}
               <strong>
                 {matchingSteps(reports.trace.rounds)} / 8{" "}
                 {t("gas readings match", "步 Gas 相同")}
               </strong>
             </>
-          ) : busy ? (
-            t(
-              "Follow this check in Access & gas",
-              "到「权限与 Gas」查看本次复核进度",
-            )
           ) : (
             t("View saved permissions and gas", "查看已保存的权限与 Gas 样例")
           )}

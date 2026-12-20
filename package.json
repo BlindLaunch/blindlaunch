@@ -7,6 +7,7 @@
     "prebuild": "npm run compile",
     "compile": "hardhat compile",
     "test": "hardhat test && node --test scripts/replay.test.mjs scripts/allocation.test.mjs scripts/receipt.test.mjs scripts/trace.test.mjs scripts/testnet.test.mjs && node scripts/verify-math.mjs",
+    "review": "npm run compile && node scripts/review.mjs",
     "trace": "npm run compile && node scripts/trace.mjs",
     "compare": "npm run compile && node scripts/compare.mjs",
     "inspect:round": "npm run compile && node scripts/inspect.mjs",

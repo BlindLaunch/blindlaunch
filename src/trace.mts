@@ -5,6 +5,7 @@ import first from "./standardSample.mts";
 import second from "../fixtures/comparison.json" with { type: "json" };
 import { atBlock, parseRun, preparePair, type Reader } from "./replay.mts";
 
+import { countReadings, type ReviewTarget } from "./reviewFile.mts";
 import { stages, operations } from "./traceKeys.mts";
 const abi = AbiCoder.defaultAbiCoder();
 const runtimeHash = keccak256(sale.deployedBytecode);
@@ -96,6 +97,7 @@ export type ReviewProgress = { step: ReviewStep; block?: number };
 export async function runReview(
   signal: AbortSignal,
   progress?: (update: ReviewProgress) => void,
+  target?: ReviewTarget,
 ) {
   signal.throwIfAborted();
   const probe = preparePair(
@@ -104,7 +106,7 @@ export async function runReview(
   );
   const measure = prepareTrace();
   // Keep both reports inside a single attempt. A new provider must repeat all four calls.
-  return atBlock(
+  const reports = await atBlock(
     signal,
     async (reader) => {
       const { block } = reader;
@@ -119,7 +121,11 @@ export async function runReview(
       progress?.({ step: "confirm", block });
       return { pair, trace };
     },
-    () => progress?.({ step: "connecting" }),
+    () => progress?.({ step: "connecting", block: target?.block }),
     true,
+    target,
   );
+  if (target && countReadings(target, reports.trace.rounds) !== 16)
+    throw Error("GAS_MISMATCH");
+  return reports;
 }

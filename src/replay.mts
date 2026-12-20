@@ -108,6 +108,13 @@ async function read(
     !msg.error
   )
     throw Error("NO_RECEIPT");
+  if (
+    method === "eth_call" &&
+    /missing trie node|historical state unavailable|state is not available|state has been pruned/i.test(
+      msg?.error?.message ?? "",
+    )
+  )
+    throw Error("HISTORY");
   if (msg?.error || msg?.result == null)
     throw Error(
       msg?.error?.code === 3 ||
@@ -156,19 +163,29 @@ export type Reader = {
   code: (address: string) => Promise<string>;
   receipt: (hash: string) => Promise<unknown>;
 };
+export type BlockPin = { block: number; blockHash: string };
 export async function atBlock<T>(
   signal: AbortSignal,
   work: (reader: Reader) => Promise<T>,
   onConnected?: () => void,
   confirm = false,
+  pin?: BlockPin,
 ) {
+  if (
+    pin &&
+    (!Number.isSafeInteger(pin.block) ||
+      pin.block < 1 ||
+      !isHexString(pin.blockHash, 32))
+  )
+    throw Error("BAD_BLOCK");
+  const tag = pin ? "0x" + pin.block.toString(16) : "latest";
   return useHost(async (host) => {
     signal.throwIfAborted();
     onConnected?.();
     const header: Header = await read(
       host,
       "eth_getBlockByNumber",
-      ["latest", false],
+      [tag, false],
       signal,
     );
     if (
@@ -177,6 +194,12 @@ export async function atBlock<T>(
       !isHexString(header.hash, 32)
     )
       throw Error("RPC");
+    if (
+      pin &&
+      (header.number !== tag ||
+        header.hash.toLowerCase() !== pin.blockHash.toLowerCase())
+    )
+      throw Error("BLOCK_MISMATCH");
     const reader: Reader = {
       block: Number(header.number),
       timestamp:
@@ -197,7 +220,7 @@ export async function atBlock<T>(
     };
     const output = await work(reader);
     signal.throwIfAborted();
-    if (confirm) {
+    if (confirm || pin) {
       const pinned: Header = await read(
         host,
         "eth_getBlockByNumber",

@@ -811,10 +811,14 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       JSON.parse(
         decodeURIComponent((await link.getAttribute("href")).split(",")[1]),
       );
-    const meter = await read(source.locator("a[download]"));
+    const full = await read(source.locator("a[download]"));
+    const meter = full.trace;
+    assert.equal(full.schema, "blindlaunch-review-v1");
+    assert.deepEqual(await read(page.locator(".trace-only")), meter);
     await page.locator(".trace-link").click();
     await status.waitFor();
     const result = await read(status.locator("a[download]"));
+    assert.deepEqual(result, full.pair);
     assert.equal(result.blockHash, meter.blockHash);
     assert.equal(result.block, meter.block);
     assert.deepEqual(
@@ -863,7 +867,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.match(page.url(), /#trace$/);
     assert.match(await page.locator(".trace-source").innerText(), /#101/);
     await page.locator(".trace-failure").waitFor();
-    assert.equal((await read(source.locator("a[download]"))).block, 101);
+    assert.equal((await read(source.locator("a[download]"))).trace.block, 101);
     assert.equal(await source.locator(".fresh").count(), 0);
     offline = false;
     await page.locator(".trace .pair-intro .primary").click();
@@ -872,6 +876,160 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".trace-link").click();
     assert.equal((await read(download)).block, 102);
     assert.equal(await page.locator(".pair-run [role=alert]").count(), 0);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("previews local readings, rejects invalid files and separates pinned replay from a latest comparison", async () => {
+    const c = await client(0, origin + "/#trace", true);
+    const { page } = c;
+    const probe = require("../artifacts/contracts/test/CallProbe.sol/CallProbe.json");
+    const trace = require("../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json");
+    const saved = require("../fixtures/trace.json");
+    const tags = [];
+    const tag = "0x" + saved.block.toString(16);
+    let pruned = false;
+    let count = 0;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      count++;
+      const ok = (result) =>
+        route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+      if (method === "eth_chainId") return ok("0x61");
+      if (method === "eth_getBlockByNumber") {
+        tags.push(params[0]);
+        return ok(
+          params[0] === tag
+            ? { number: tag, hash: saved.blockHash }
+            : { number: "0xabc", hash: "0x" + "9".repeat(64) },
+        );
+      }
+      assert.equal(method, "eth_call");
+      tags.push(params[1]);
+      assert.equal(params[0].from, saved.from);
+      if (pruned && params[1] === tag)
+        return route.fulfill({
+          json: {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32000, message: "missing trie node" },
+          },
+        });
+      if (params[0].data.startsWith(probe.bytecode))
+        return ok(probe.deployedBytecode);
+      assert.ok(params[0].data.startsWith(trace.bytecode));
+      const digest = ethers.keccak256(
+        "0x" + params[0].data.slice(trace.bytecode.length),
+      );
+      return ok(
+        ethers.AbiCoder.defaultAbiCoder().encode(
+          ["uint32", "bytes32", "bytes32", "uint256[3]", "uint256[8]"],
+          [
+            0x424c0001,
+            saved.saleRuntimeHash,
+            digest,
+            [6, 6, 12],
+            Object.values(saved.rounds[0].gas),
+          ],
+        ),
+      );
+    });
+    const target = page.locator(".report-target");
+    const source = page.locator(".trace-source");
+    const replay = page.locator(".replay-target");
+    const result = page.locator(".report-match");
+    const open = async (data) =>
+      page.locator(".report-actions input").setInputFiles({
+        name: "review.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open({ ...saved, chainId: 56 });
+    await page.locator(".trace-failure").waitFor();
+    assert.equal(await target.count(), 0);
+    await open({
+      ...saved,
+      rpc: "https://example.invalid",
+      recordedAt: "unexpected text",
+    });
+    await page.locator(".report-details").waitFor();
+    assert.equal(count, 0);
+    assert.match(await source.innerText(), /Unverified report/);
+    assert.equal(await page.locator(".trace-stages").count(), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await replay.click();
+    await result.waitFor();
+    assert.match(await result.innerText(), /Original block replayed/);
+    assert.match(await result.innerText(), /16 \/ 16/);
+    assert.ok(tags.length === 6 && tags.every((t) => t === tag));
+    const download = source.locator("a[download]");
+    const full = JSON.parse(
+      decodeURIComponent((await download.getAttribute("href")).split(",")[1]),
+    );
+    assert.equal(full.schema, "blindlaunch-review-v1");
+    assert.equal(JSON.stringify(full).includes("unexpected text"), false);
+    const attempts = count;
+    await open(full);
+    await target.waitFor();
+    assert.equal(await source.locator(".fresh").count(), 0);
+    assert.equal(await page.locator(".trace-only").count(), 0);
+    assert.equal(await page.locator(".trace-stages").count(), 0);
+    await page.locator(".dismiss-target").click();
+    await source.locator(".fresh").waitFor();
+    await page.reload();
+    await target.waitFor();
+    assert.match(await target.innerText(), /From this tab/);
+    assert.equal(await source.locator(".fresh").count(), 0);
+    assert.equal(count, attempts);
+    await page.locator(".dismiss-target").click();
+    assert.equal(
+      await page.evaluate(() =>
+        sessionStorage.getItem("blindlaunch.97.review.v1"),
+      ),
+      null,
+    );
+    full.trace.rounds[1].gas.claim3++;
+    full.trace.rounds[1].sum++;
+    await open(full);
+    await target.waitFor();
+    assert.equal(count, attempts);
+    await replay.click();
+    await page
+      .locator(".trace-failure")
+      .filter({ hasText: "different gas" })
+      .waitFor();
+    assert.equal(await result.count(), 0);
+    pruned = true;
+    await replay.click();
+    await page
+      .locator(".trace-failure")
+      .filter({ hasText: "Historical state" })
+      .waitFor();
+    assert.ok(tags.every((t) => t === tag));
+    assert.equal(await source.locator(".fresh").count(), 0);
+    await page.locator(".trace .pair-intro .primary").click();
+    await result.waitFor();
+    assert.match(await result.innerText(), /Latest block comparison/);
+    assert.match(await result.innerText(), /15 \/ 16/);
+    assert.match(await result.innerText(), /#148993252 → #2748/);
+    assert.equal(await page.locator(".gas-before").count(), 1);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.locator(".lang").click();
+    assert.match(await result.innerText(), /最新区块对照/);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     assert.equal(c.requests, 0);
     assert.equal(c.writes, 0);
   });

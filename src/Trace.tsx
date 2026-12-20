@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
   Check,
   ChevronRight,
   Download,
+  FileUp,
+  History,
   RefreshCw,
   ShieldCheck,
   X,
 } from "lucide-react";
-import recorded from "../fixtures/trace.json";
+import { encodeReview } from "./reviewFile.mts";
+import recorded from "../fixtures/trace.json" with { type: "json" };
 import { fmt } from "./model";
 import { operations, stages } from "./traceKeys.mts";
 import {
@@ -35,10 +38,20 @@ export default function Trace({
 }) {
   const [selected, select] = useState(0);
   const { reports, progress: pending, failed: error, cancel, run } = review;
-  const live = reports?.trace;
+  const live = review.reference ? undefined : reports?.trace;
+  const { reference, comparison, opening, invalid } = review;
+  const picker = useRef<HTMLInputElement>(null);
   if (!visible) return null;
   const report = live ?? recorded;
-  const [a, b] = report.rounds;
+  const preview = reference?.target;
+  const display = preview
+    ? preview.readings.map((row) => ({
+        gas: Object.fromEntries(operations.map((key, i) => [key, row[i]])),
+        sum: row.reduce((a, b) => a + b, 0),
+      }))
+    : report.rounds;
+  const [a, b] = display;
+  const block = preview?.block ?? report.block;
   const labels = [
     t("After bids", "认购后"),
     t("After settlement", "结算后"),
@@ -71,7 +84,7 @@ export default function Trace({
     ...["1", "2", "3"].map((n) => t("Claim ", "领取 ") + n),
   ];
   const max = Math.max(...operations.flatMap((op) => [a.gas[op], b.gas[op]]));
-  const same = matchingSteps(report.rounds);
+  const same = matchingSteps(display);
   return (
     <div className="trace">
       <section className="pair-intro">
@@ -88,7 +101,11 @@ export default function Trace({
             )}
           </p>
         </div>
-        <button className="primary" onClick={pending ? cancel : run}>
+        <button
+          className="primary"
+          disabled={opening}
+          onClick={pending ? cancel : run}
+        >
           {pending ? (
             <>
               <RefreshCw className="spin" />
@@ -98,39 +115,149 @@ export default function Trace({
           ) : (
             <>
               <RefreshCw />
-              {t("Run on BSC Testnet", "在测试网重跑")}
+              {reference
+                ? t("Compare at latest block", "在最新区块对照")
+                : t("Run on BSC Testnet", "在测试网重跑")}
             </>
           )}
         </button>
       </section>
+      {reference && (
+        <div className="report-target">
+          <History aria-hidden="true" />
+          <div>
+            <b>
+              {reference.source === "tab"
+                ? t("From this tab", "本标签页上次记录")
+                : t("Opened file", "本地报告")}{" "}
+              · #{reference.target.block}
+            </b>
+            <p>
+              {t(
+                "Unverified. Replay at this block to check all 16 gas readings. If its state has expired, compare at the latest block above.",
+                "待复核。按原区块重跑，逐项核对两轮共 16 个 Gas 读数。若历史状态不可用，可用上方按钮在最新区块对照。",
+              )}
+            </p>
+          </div>
+          <button
+            disabled={!!pending}
+            className="replay-target"
+            onClick={review.replay}
+          >
+            {t("Replay original block", "复跑原区块")}
+          </button>
+          <button
+            disabled={!!pending}
+            className="dismiss-target"
+            onClick={review.dismiss}
+            aria-label={
+              reference.source === "tab"
+                ? t("Forget tab record", "清除标签页记录")
+                : t("Close file", "关闭文件")
+            }
+          >
+            <X />
+          </button>
+        </div>
+      )}
       {pending && <ReviewStatus progress={pending} t={t} />}
       <div className="trace-source">
         <div role="status" aria-live="polite">
           <b className={live && !review.previous ? "fresh" : ""}>
-            {live
-              ? t("Last successful run", "最近成功记录")
-              : t("Saved example", "已保存样例")}
+            {preview
+              ? t("Unverified report", "待复核报告")
+              : live
+                ? t("Last successful run", "最近成功记录")
+                : t("Saved example", "已保存样例")}
           </b>
           <a
             target="_blank"
             rel="noreferrer"
-            href={"https://testnet.bscscan.com/block/" + report.block}
+            href={"https://testnet.bscscan.com/block/" + block}
           >
-            #{report.block}
+            #{block}
             <ArrowUpRight />
           </a>
         </div>
-        <a
-          download={"BlindLaunch-trace-" + report.block + ".json"}
-          href={
-            "data:application/json;charset=utf-8," +
-            encodeURIComponent(JSON.stringify(report, null, 2))
-          }
-        >
-          <Download />
-          {t("Save report", "保存报告")}
-        </a>
+        <div className="report-actions">
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            accept=".json,application/json"
+            aria-label={t(
+              "Choose a review JSON file",
+              "选择复核报告 JSON 文件",
+            )}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) void review.open(file);
+            }}
+          />
+          <button
+            className="open-review"
+            disabled={!!pending || opening}
+            onClick={() => picker.current?.click()}
+          >
+            <FileUp />
+            {t("Open report", "打开报告")}
+          </button>
+          {!preview && (
+            <a
+              download={
+                (reports ? "BlindLaunch-review-" : "BlindLaunch-trace-") +
+                report.block +
+                ".json"
+              }
+              href={
+                "data:application/json;charset=utf-8," +
+                encodeURIComponent(
+                  reports
+                    ? encodeReview(reports)
+                    : JSON.stringify(report, null, 2),
+                )
+              }
+            >
+              <Download />
+              {reports
+                ? t("Save full report", "保存完整报告")
+                : t("Save example", "下载样例")}
+            </a>
+          )}
+        </div>
       </div>
+      {invalid && (
+        <p className="trace-failure" role="alert">
+          {t(
+            "Open a BlindLaunch full report or gas trace up to 16 KiB. The file must match these two examples and this build.",
+            "请选择不超过 16 KiB 的 BlindLaunch 完整报告或 Gas 报告。样例及合约版本必须匹配。",
+          )}
+        </p>
+      )}
+      {comparison && live && !reference && !invalid && !review.previous && (
+        <div
+          className={
+            "report-match" + (comparison.matched === 16 ? "" : " differs")
+          }
+          role="status"
+        >
+          {comparison.matched === 16 ? <Check /> : <Activity />}
+          <b>
+            {comparison.pinned
+              ? t("Original block replayed", "原区块复跑通过")
+              : t("Latest block comparison", "最新区块对照")}
+          </b>
+          <span>
+            #{comparison.block}
+            {!comparison.pinned && " → #" + live.block}
+          </span>
+          <span>
+            {comparison.matched} / 16{" "}
+            {t("gas readings match the report", "项 Gas 读数与报告一致")}
+          </span>
+        </div>
+      )}
       {error && (
         <p className="trace-failure" role="alert">
           {reviewFailure(error, t)}{" "}
@@ -139,64 +266,110 @@ export default function Trace({
                 "Showing the last successful check.",
                 "仍显示上次成功的复核记录。",
               )
-            : t("Showing the saved example.", "仍显示已保存的样例。")}
+            : preview
+              ? t(
+                  "The readings below remain unverified.",
+                  "下方仍为未复核的报告读数。",
+                )
+              : t("Showing the saved example.", "仍显示已保存的样例。")}
         </p>
       )}
       <div className="grid">
-        <section className="panel access-panel">
-          <div className="title">
-            <h2>{t("Who has access?", "谁有访问权限？")}</h2>
-            <ShieldCheck />
-          </div>
-          <p>
-            {t(
-              "Select a stage to see which encrypted fields were checked across both rounds.",
-              "选择阶段，查看两轮中核验过的加密字段。",
-            )}
-          </p>
-          <div className="trace-stages">
-            {stages.map((stage, i) => (
-              <button
-                key={stage}
-                aria-pressed={selected === i}
-                onClick={() => select(i)}
-              >
-                <span className="stage-num">0{i + 1}</span>
-                {labels[i]}
-                <span className="observed">
-                  <Check />
-                  {a.fields[stage] + b.fields[stage]} {t("checks", "项")}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="trace-detail" aria-live="polite">
-            <p>{details[selected]}</p>
-            {roles.map((label, i) => (
-              <div key={i}>
-                <span>{label}</span>
-                <b>
-                  {i < 2
-                    ? t("Granted", "已授权")
-                    : i === 2
-                      ? t("Neither granted", "均未授权")
-                      : t("Off", "已关闭")}
-                </b>
+        {preview ? (
+          <section className="panel report-details">
+            <div className="title">
+              <h2>{t("What will be checked?", "将复核哪些内容？")}</h2>
+              <History />
+            </div>
+            <p>
+              {t(
+                "This file matches the two built-in samples. A replay checks the block hash, six claims, permissions at three stages and every gas reading.",
+                "报告与内置的两组样例相符。原区块复跑将核验区块哈希、六次领取、三个阶段的字段权限和每一步的 Gas 读数。",
+              )}
+            </p>
+            <dl>
+              <div>
+                <dt>{t("Recorded block hash", "报告中的区块哈希")}</dt>
+                <dd>{preview.blockHash}</dd>
               </div>
-            ))}
-          </div>
-          <small>
-            {t(
-              "Repeated fields count again at each stage. The checks inspect permissions without decrypting any amount.",
-              "同一字段跨阶段重复计数。这里只核验权限，不解密金额。",
-            )}
-          </small>
-        </section>
+              {recorded.rounds.map((r, i) => (
+                <div key={r.inputHash}>
+                  <dt>
+                    {i ? "B" : "A"} · {t("Input hash", "输入哈希")}
+                  </dt>
+                  <dd>{r.inputHash}</dd>
+                </div>
+              ))}
+            </dl>
+            <small>
+              {t(
+                "Opening a report makes no network requests. Replaying uses public examples and local code. No wallet is needed.",
+                "打开报告时仅在本地读取。复跑使用公开样例和本地代码，无需钱包。",
+              )}
+            </small>
+          </section>
+        ) : (
+          <section className="panel access-panel">
+            <div className="title">
+              <h2>{t("Who has access?", "谁有访问权限？")}</h2>
+              <ShieldCheck />
+            </div>
+            <p>
+              {t(
+                "Select a stage to see which encrypted fields were checked across both rounds.",
+                "选择阶段，查看两轮中核验过的加密字段。",
+              )}
+            </p>
+            <div className="trace-stages">
+              {stages.map((stage, i) => (
+                <button
+                  key={stage}
+                  aria-pressed={selected === i}
+                  onClick={() => select(i)}
+                >
+                  <span className="stage-num">0{i + 1}</span>
+                  {labels[i]}
+                  <span className="observed">
+                    <Check />
+                    {report.rounds[0].fields[stage] +
+                      report.rounds[1].fields[stage]}{" "}
+                    {t("checks", "项")}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="trace-detail" aria-live="polite">
+              <p>{details[selected]}</p>
+              {roles.map((label, i) => (
+                <div key={i}>
+                  <span>{label}</span>
+                  <b>
+                    {i < 2
+                      ? t("Granted", "已授权")
+                      : i === 2
+                        ? t("Neither granted", "均未授权")
+                        : t("Off", "已关闭")}
+                  </b>
+                </div>
+              ))}
+            </div>
+            <small>
+              {t(
+                "Repeated fields count again at each stage. The checks inspect permissions without decrypting any amount.",
+                "同一字段跨阶段重复计数。这里只核验权限，不解密金额。",
+              )}
+            </small>
+          </section>
+        )}
         <section className="panel gas-panel">
           <div className="title">
-            <h2>{t("Gas by step", "分步 Gas 消耗")}</h2>
+            <h2>
+              {preview
+                ? t("Recorded gas", "报告中的 Gas")
+                : t("Gas by step", "分步 Gas 消耗")}
+            </h2>
             <span className="pill">
-              {same} / 8 {t("equal", "相同")}
+              {same} / 8 {t("equal across rounds", "步两轮相同")}
             </span>
           </div>
           <table
@@ -219,6 +392,16 @@ export default function Trace({
                   {[a, b].map((round, k) => (
                     <td key={k}>
                       <span>{fmt(round.gas[op])}</span>
+                      {comparison &&
+                        !review.previous &&
+                        !reference &&
+                        !invalid &&
+                        comparison.readings[k][i] !== round.gas[op] && (
+                          <small className="gas-before">
+                            {t("File ", "原值 ")}
+                            {fmt(comparison.readings[k][i])}
+                          </small>
+                        )}
                       <i
                         aria-hidden="true"
                         style={{ width: (round.gas[op] / max) * 100 + "%" }}
@@ -242,6 +425,19 @@ export default function Trace({
               "每轮的八项 Gas 数据来自同一次只读调用，包含辅助合约调用并共享已访问的状态。分笔交易的费用可能不同。结果仅限本次样例。",
             )}
           </small>
+          {live && (
+            <a
+              className="trace-only"
+              download={"BlindLaunch-trace-" + live.block + ".json"}
+              href={
+                "data:application/json;charset=utf-8," +
+                encodeURIComponent(JSON.stringify(live, null, 2))
+              }
+            >
+              <Download />
+              {t("Save gas trace only", "单独保存 Gas 报告")}
+            </a>
+          )}
           <button className="trace-link" onClick={showBids}>
             {t("Compare the two order books", "对照两轮认购簿")}
             <ChevronRight />

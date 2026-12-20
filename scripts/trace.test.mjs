@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { AbiCoder, keccak256, concat } from "ethers";
 import probe from "../artifacts/contracts/test/CallProbe.sol/CallProbe.json" with { type: "json" };
 import { decodeTrace, runReview, runTrace } from "../src/trace.mts";
+import {
+  readReview,
+  encodeReview,
+  countReadings,
+  maxReviewSize,
+} from "../src/reviewFile.mts";
 import { operations } from "../src/traceKeys.mts";
 import trace from "../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json" with { type: "json" };
 import sale from "../artifacts/contracts/BlindLaunch.sol/BlindLaunch.json" with { type: "json" };
@@ -217,4 +223,117 @@ test("cancelling or failing after the claims check never returns a partial revie
   assert.equal(traces, 0);
   await assert.rejects(runReview(new AbortController().signal), /TRACE_FORMAT/);
   assert.ok(traces > 0);
+});
+
+function archived() {
+  const pair = {
+    schema: "blindlaunch-pair-v1",
+    chainId: 97,
+    block: saved.block,
+    blockHash: saved.blockHash,
+    from: saved.from,
+    saleRuntimeHash: saved.saleRuntimeHash,
+    probeRuntimeHash: first.probeRuntimeHash,
+    inputs: [first.inputHash, second.inputHash],
+  };
+  return JSON.parse(encodeReview({ pair, trace: saved }));
+}
+test("local report import checks both identities and retains only block and readings", () => {
+  const full = archived();
+  const target = readReview(JSON.stringify(full));
+  assert.deepEqual(Object.keys(target).sort(), [
+    "block",
+    "blockHash",
+    "readings",
+  ]);
+  assert.equal(target.block, saved.block);
+  assert.equal(countReadings(target, saved.rounds), 16);
+  assert.deepEqual(target, readReview(JSON.stringify(saved)));
+  assert.deepEqual(
+    target,
+    readReview(
+      JSON.stringify({ commit: "a".repeat(40), pair: full.pair, trace: saved }),
+    ),
+  );
+  for (const alter of [
+    (f) => (f.schema = "bad"),
+    (f) => f.pair.block++,
+    (f) => (f.pair.blockHash = runtime),
+    (f) => (f.pair.chainId = 56),
+    (f) => f.pair.inputs.reverse(),
+    (f) => (f.pair.probeRuntimeHash = runtime),
+    (f) => (f.trace.chainId = 56),
+    (f) => (f.trace.from = "0x"),
+    (f) => (f.trace.traceCreationHash = digest),
+    (f) => (f.trace.saleRuntimeHash = digest),
+    (f) => f.trace.rounds.reverse(),
+    (f) => (f.trace.rounds[0].callHash = digest),
+    (f) => f.trace.rounds[1].sum++,
+    (f) => (f.trace.rounds[0].gas.bid1 = 0),
+    (f) => (f.trace.rounds[0].gas.claim1 = 1.5),
+    (f) => (f.trace.rounds[1].fields.claims = 11),
+    (f) => (f.trace.block = f.pair.block = -1),
+    (f) => (f.trace.blockHash = f.pair.blockHash = "0x"),
+  ]) {
+    const file = archived();
+    alter(file);
+    assert.throws(() => readReview(JSON.stringify(file)), /INVALID_REPORT/);
+  }
+  assert.throws(
+    () => readReview(" ".repeat(maxReviewSize) + JSON.stringify(full)),
+    /INVALID_REPORT/,
+  );
+});
+test("original replay checks the exact state and each reading, never falls back to latest", async (t) => {
+  const expected = readReview(JSON.stringify(archived()));
+  const tag = "0x" + expected.block.toString(16);
+  let mode = "ok";
+  const calls = [];
+  const tags = [];
+  const response = (result) => Response.json({ id: 1, jsonrpc: "2.0", result });
+  t.mock.method(globalThis, "fetch", async (_url, opts) => {
+    const { method, params } = JSON.parse(opts.body);
+    if (method === "eth_chainId") return response("0x61");
+    if (method === "eth_getBlockByNumber") {
+      tags.push(params[0]);
+      return response({
+        number: mode === "wrong height" ? "0x1234" : tag,
+        hash: mode === "wrong hash" ? digest : expected.blockHash,
+      });
+    }
+    assert.equal(method, "eth_call");
+    tags.push(params[1]);
+    calls.push(params[0].data);
+    if (mode === "pruned")
+      return Response.json({
+        error: { code: -32000, message: "missing trie node" },
+      });
+    if (params[0].data.startsWith(probe.bytecode))
+      return response(probe.deployedBytecode);
+    const inputs = keccak256(
+      "0x" + params[0].data.slice(trace.bytecode.length),
+    );
+    return response(encode({ inputs, gas: expected.readings[0] }));
+  });
+  const simulate = (target) =>
+    runReview(new AbortController().signal, undefined, target);
+  const reports = await simulate(expected);
+  assert.equal(reports.trace.block, expected.block);
+  assert.equal(reports.pair.blockHash, expected.blockHash);
+  assert.deepEqual(readReview(encodeReview(reports)), expected);
+  assert.equal(calls.length, 4);
+  assert.equal(tags.length, 6);
+  for (mode of ["wrong height", "wrong hash"])
+    await assert.rejects(simulate(expected), /BLOCK_MISMATCH/);
+  assert.equal(calls.length, 4);
+  mode = "pruned";
+  await assert.rejects(simulate(expected), /HISTORY/);
+  mode = "ok";
+  const forged = archived();
+  forged.trace.rounds[1].gas.bid1++;
+  forged.trace.rounds[1].gas.bid2--;
+  const changed = readReview(JSON.stringify(forged));
+  assert.equal(countReadings(changed, reports.trace.rounds), 14);
+  await assert.rejects(simulate(changed), /GAS_MISMATCH/);
+  assert.ok(tags.every((t) => t === tag));
 });
