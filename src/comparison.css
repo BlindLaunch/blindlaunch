@@ -554,3 +554,162 @@
     white-space: nowrap;
   }
 }
+/* The sealed decision and the read-only check are separate actions. */
+.comparison .decision {
+  gap: 18px 28px;
+}
+.comparison .decision .decision-info {
+  min-width: 0;
+  flex: 1 1 410px;
+}
+.decision .kicker {
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.decision h1 {
+  outline: none;
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.decision h1 span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 650 14px var(--number);
+  letter-spacing: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #123229;
+  color: var(--mint);
+}
+.decision h1 .miss {
+  background: #362b22;
+  color: #ffcc97;
+}
+.decision .pick-options {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 1 278px;
+  gap: 6px;
+  text-align: center;
+}
+.pick-options > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pick-options > div button,
+.pick-options button.check-now {
+  height: 48px;
+  font: 750 15px var(--number);
+  width: 100%;
+  padding-inline: 10px;
+  color: #091811;
+  background: var(--mint);
+}
+.pick-options > div .take-b {
+  color: #180e2a;
+  background: #bcafff;
+}
+.pick-options > div button:hover:enabled {
+  color: #06140f;
+  filter: brightness(1.08);
+}
+.pick-options button.reveal-only,
+.pick-options button.start-over {
+  color: #c1d2d9;
+  font-size: 13px;
+  font-weight: 600;
+  height: 36px;
+  padding-inline: 0;
+  background: transparent;
+}
+.pick-options button.reveal-only:hover:enabled,
+.pick-options button.start-over:hover:enabled {
+  color: var(--mint);
+  background: transparent;
+  transform: none;
+  text-decoration: underline;
+}
+.pick-options small {
+  font-size: 12px;
+  color: #b7cacc;
+  margin: 2px 0;
+  line-height: 1.4;
+}
+.pick-options .start-over svg,
+.pick-options .reveal-only svg {
+  width: 15px;
+}
+.comparison .pair-books .panel.picked-round {
+  border-color: var(--accent);
+}
+.picked-round h2 {
+  color: var(--accent);
+}
+.fill-meter {
+  background: #263440;
+  height: 6px;
+  position: relative;
+  border-radius: 10px;
+  margin: 14px 0 5px;
+}
+.fill-meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.fill-meter span {
+  position: absolute;
+  height: 14px;
+  top: -4px;
+  width: 3px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px #101922;
+  transform: translateX(-50%);
+}
+@media (max-width: 860px) {
+  .comparison .decision {
+    gap: 14px;
+  }
+  .comparison .decision .pick-options {
+    flex: 1 1 100%;
+  }
+  .decision .pick-options .check-now {
+    font-size: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .comparison .decision {
+    gap: 11px;
+  }
+  .decision h1 span {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .decision .pick-options {
+    gap: 2px;
+  }
+  .pick-options > div button,
+  .pick-options button.check-now {
+    height: 43px;
+  }
+  .decision .pick-options .start-over {
+    height: 32px;
+  }
+  .pick-options small {
+    font-size: 11px;
+  }
+  .decision .kicker {
+    letter-spacing: 0.5px;
+  }
+  .comparison .decision .target-pick {
+    margin-top: 9px;
+  }
+}

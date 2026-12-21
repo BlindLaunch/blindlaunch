@@ -9,6 +9,8 @@
 }
 .trace .kicker {
   gap: 9px;
+  letter-spacing: 0.5px;
+  font-size: clamp(10px, 2.6vw, 12px);
 }
 .trace-source,
 .trace-source > div {
@@ -481,4 +483,26 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+}
+.trace h1[tabindex] {
+  outline: none;
+}
+.checked-summary {
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.checked-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px var(--number);
+  color: var(--mint);
+}
+.checked-summary span:last-child {
+  color: #c4b7ff;
+}
+.checked-summary svg {
+  width: 15px;
 }

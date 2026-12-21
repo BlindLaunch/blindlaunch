@@ -422,7 +422,14 @@ function App() {
           review={review}
           t={t}
           visible={compare}
-          showTrace={() => goTop("trace")}
+          showTrace={() => {
+            goTop("trace");
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>(".trace h1")
+                ?.focus({ preventScroll: true }),
+            );
+          }}
           simulate={(bids) => {
             s.applySample(bids);
             goTop("simulation");
@@ -972,14 +979,14 @@ function App() {
                         <span>
                           <b>
                             {t(
-                              "Same demand, different fills",
-                              "总需求相同，份额为什么不同？",
+                              "Which round would you take?",
+                              "最后一席，你选哪一轮？",
                             )}
                           </b>
                           <small>
                             {t(
-                              "Compare two rounds without a wallet",
-                              "对照 A、B 两轮 · 无需钱包",
+                              "Pick A or B, then check both without a wallet",
+                              "先选 A 或 B，再免签名复核两轮",
                             )}
                           </small>
                         </span>

@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowUpRight,
   ArrowRight,
   ChevronRight,
   Check,
   Eye,
-  EyeOff,
+  RotateCcw,
   LockKeyhole,
   RefreshCw,
   Download,
@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { allocate, type Bids } from "./allocation.mts";
-import { pair, targets } from "./fillRange.mts";
+import { lastBid, pair, targets } from "./fillRange.mts";
 import FillChart, { TargetResult } from "./FillChart";
 import { fmt, short } from "./model";
 import {
@@ -26,6 +26,8 @@ import "./evidence.css";
 import "./comparison.css";
 type Translate = (en: string, zh: string) => string;
 const books = pair.map(allocate);
+const rounds = ["A", "B"] as const;
+type Choice = 0 | 1 | "both" | null;
 
 export default function Comparison({
   t,
@@ -40,7 +42,10 @@ export default function Comparison({
   simulate: (bids: Bids) => void;
   showTrace: () => void;
 }) {
-  const [revealed, show] = useState(false);
+  const [choice, setChoice] = useState<Choice>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const revealed = choice !== null;
+  const selected = typeof choice === "number" ? choice : null;
   const [target, pick] = useState<number>(1100);
   const [first, setFirst] = useState(pair[0][0]);
   const {
@@ -60,25 +65,81 @@ export default function Comparison({
       : target <= a
         ? t("Only A meets your target", "只有 A 轮达标")
         : t("Neither round meets your target", "两轮都未达标");
+  const chosen = selected === null ? null : books[selected].orders[2];
+  const difference = chosen ? chosen.allocation - target : 0;
+  function decide(next: Choice) {
+    setChoice(next);
+    setFirst(pair[next === 1 ? 1 : 0][0]);
+    requestAnimationFrame(() =>
+      heading.current?.focus({ preventScroll: true }),
+    );
+  }
+  function inspect() {
+    // A visit to an active check or a saved reference must never start another run.
+    if (!busy && !review.reference && !report) void compare();
+    showTrace();
+  }
+  const checkLabel = busy
+    ? t("Follow the check", "查看复核进度")
+    : review.reference
+      ? t("Review saved report", "查看待复核报告")
+      : report
+        ? t("View testnet report", "查看测试网报告")
+        : t("Check access and gas", "复核两轮权限与 Gas");
+  const insight =
+    target <= b
+      ? t(
+          "Both rounds meet this minimum. Try 1,100 NOVA to see when knowing earlier bids would affect your choice.",
+          "两轮都能达到这个目标。试试 1,100 份，看看提前知道认购金额会怎样影响选择。",
+        )
+      : target > a
+        ? t(
+            "Neither example reaches this minimum. Try 1,100 NOVA to see when one round qualifies.",
+            "这两轮都达不到目标。试试 1,100 份，看看哪轮能达标。",
+          )
+        : t(
+            "Only A meets your target. With public bids, the last bidder could see this before committing. Earlier bidders couldn’t.",
+            "如果认购金额公开，你就能在入场前算出只有 A 轮达标。先入场的人没有这个选择。",
+          );
   return (
     <div className="comparison">
-      <section className="pair-intro">
-        <div>
+      <section className="pair-intro decision">
+        <div className="decision-info">
           <div className="kicker">
-            <span className="dot" /> {t("PRIVACY EXPERIMENT", "隐私对照实验")}{" "}
-            <span className="rule" /> A / B
+            <span className="dot" />
+            {revealed
+              ? t("LOCAL RESULT", "本地试算结果")
+              : t("THE LAST SEAT", "最后一席")}
+            <span className="rule" />
+            {selected === null
+              ? t("A / B · No wallet", "A / B · 无需钱包")
+              : t("YOU PICKED ", "你选择了 ") + rounds[selected]}
           </div>
-          <h1>
-            {t(
-              "Which round fills at least " + fmt(target) + " NOVA?",
-              "哪轮能分到至少 " + fmt(target) + " 份 NOVA？",
+          <h1 tabIndex={-1} ref={heading} aria-live="polite">
+            {!revealed ? (
+              t(
+                `Which round can fill ${fmt(target)} NOVA?`,
+                `至少 ${fmt(target)} 份，你选哪轮？`,
+              )
+            ) : chosen && selected !== null ? (
+              <>
+                {t(
+                  `Round ${rounds[selected]} fills ${fmt(chosen.allocation)} NOVA`,
+                  `${rounds[selected]} 轮分得 ${fmt(chosen.allocation)} 份`,
+                )}
+                <TargetResult delta={difference} t={t} />
+              </>
+            ) : (
+              finding
             )}
           </h1>
           <p>
-            {t(
-              "You bid 1,800 for the last seat. Both rounds offer 3,000 NOVA and have 4,800 in demand. Can you tell before seeing the other bids?",
-              "你在最后一席认购 1,800 份。两轮各发行 3,000 份，总需求都是 4,800 份。看不到前两笔金额，你能判断哪轮达标吗？",
-            )}
+            {revealed
+              ? insight
+              : t(
+                  "You request 1,800 NOVA. Each round offers 3,000 and has 4,800 in demand. Choose before you see the earlier bids.",
+                  "你认购 1,800 份。两轮各发行 3,000 份，总需求都是 4,800 份。前两笔金额还保密，先选一轮试试。",
+                )}
           </p>
           <div
             className="target-pick"
@@ -97,29 +158,76 @@ export default function Comparison({
             ))}
           </div>
         </div>
-        <button
-          className="primary"
-          aria-pressed={revealed}
-          onClick={() => {
-            show(!revealed);
-            setFirst(pair[0][0]);
-          }}
-        >
-          {revealed ? <EyeOff /> : <Eye />}
-          {revealed
-            ? t("Hide examples", "隐藏示例金额")
-            : t("Reveal examples", "揭晓两轮示例")}
-        </button>
+        {!revealed ? (
+          <div className="pick-options" key="choose">
+            <div
+              role="group"
+              aria-label={t("Choose a sealed round", "选择一轮密封认购")}
+            >
+              <button className="take-a" onClick={() => decide(0)}>
+                {t("Pick A", "选 A 轮")} <ArrowRight />
+              </button>
+              <button className="take-b" onClick={() => decide(1)}>
+                {t("Pick B", "选 B 轮")} <ArrowRight />
+              </button>
+            </div>
+            <button
+              className="primary reveal-only"
+              onClick={() => decide("both")}
+            >
+              <Eye />
+              {t("Just reveal both", "直接揭晓两轮")}
+            </button>
+          </div>
+        ) : (
+          <div className="pick-options" key="result">
+            <button
+              className="primary check-now"
+              disabled={review.opening}
+              onClick={(e) => {
+                if (e.detail <= 1) inspect();
+              }}
+            >
+              <Fingerprint />
+              {checkLabel}
+            </button>
+            <small>
+              {busy
+                ? t("Read-only check in progress", "只读复核中")
+                : review.reference
+                  ? t("Unverified", "待复核") +
+                    " · #" +
+                    review.reference.target.block
+                  : report
+                    ? t("Last successful check", "上次成功复核") +
+                      " · #" +
+                      report.block
+                    : t(
+                        "BSC Testnet · Read only · No wallet",
+                        "BSC 测试网 · 只读 · 无需钱包",
+                      )}
+            </small>
+            <button className="start-over" onClick={() => decide(null)}>
+              <RotateCcw />
+              {t("Choose again", "重新选择")}
+            </button>
+          </div>
+        )}
       </section>
-      <div className="grid pair-books" aria-live="polite">
+      <div className="grid pair-books">
         {books.map((book, i) => {
           const delta = book.orders[2].allocation - target;
           return (
-            <section key={i} className="panel">
+            <section
+              key={i}
+              className={selected === i ? "panel picked-round" : "panel"}
+            >
               <div className="title">
                 <h2>
                   <em aria-hidden="true">{i ? "B" : "A"}</em>
-                  {t("Round ", "轮次 ")}0{i + 1}
+                  {selected === i
+                    ? t("Your pick", "你的选择")
+                    : t("Round ", "轮次 ") + "0" + (i + 1)}
                 </h2>
                 <span className="counter">
                   {t("Demand", "总需求")} · {fmt(book.demand)}
@@ -164,6 +272,16 @@ export default function Comparison({
                   <strong>{revealed ? fmt(book.orders[2].refund) : "?"}</strong>
                 </span>
               </div>
+              {revealed && (
+                <div className="fill-meter" aria-hidden="true">
+                  <i
+                    style={{
+                      width: (book.orders[2].allocation / lastBid) * 100 + "%",
+                    }}
+                  />
+                  <span style={{ left: (target / lastBid) * 100 + "%" }} />
+                </div>
+              )}
               {revealed && (
                 <div className="book-decision">
                   <TargetResult delta={delta} t={t} />

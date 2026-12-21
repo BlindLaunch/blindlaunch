@@ -85,21 +85,59 @@ export default function Trace({
   ];
   const max = Math.max(...operations.flatMap((op) => [a.gas[op], b.gas[op]]));
   const same = matchingSteps(display);
+  const checked = live && !review.previous && !invalid;
+  const fields = report.rounds.reduce((sum, r) => sum + r.fields.claims, 0);
   return (
     <div className="trace">
       <section className="pair-intro">
         <div>
           <div className="kicker">
             <Activity />
-            BSC TESTNET · {t("READ ONLY", "只读模拟")}
+            BSC TESTNET · ZAMA FHE · {t("READ ONLY", "只读模拟")}
           </div>
-          <h1>{t("Different fills. Same gas?", "份额不同，Gas 会变吗？")}</h1>
+          <h1 tabIndex={-1} aria-live="polite">
+            {pending
+              ? t("Checking both rounds…", "正在复核两轮…")
+              : checked
+                ? t(
+                    "Both rounds passed the access checks",
+                    "两轮权限核验均通过",
+                  )
+                : t("Different fills. Same gas?", "份额不同，Gas 会变吗？")}
+          </h1>
           <p>
-            {t(
-              "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Check both encrypted examples at one block. The comparison page shares this result.",
-              "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。两组加密样例在同一区块复核，结果与「隐私对照」同步。",
-            )}
+            {checked
+              ? t(
+                  "For each receipt, the contract granted access to its holder and the sale contract. Neither other bidder received access. No amounts were decrypted.",
+                  "每份回执都授权给持有人和发行合约，另外两席均未获授权。模拟只核验权限，未解密金额。",
+                )
+              : pending
+                ? t(
+                    "Running the fixed A and B samples with read-only calls. The table below keeps its previous source until the block is confirmed.",
+                    "正在只读模拟固定样例 A、B。区块确认前，下表仍显示原记录。",
+                  )
+                : t(
+                    "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Check both encrypted examples at one block. The comparison page shares this result.",
+                    "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。两组加密样例在同一区块复核，结果与「隐私对照」同步。",
+                  )}
           </p>
+          {checked && (
+            <div className="checked-summary" role="status">
+              <span>
+                <Check />
+                {t("6 claims", "6 次领取")}
+              </span>
+              <span>
+                <ShieldCheck />
+                {fields} {t("encrypted fields", "个加密字段")}
+              </span>
+              <span>
+                <Activity />
+                {same} / {operations.length}{" "}
+                {t("gas readings equal", "步 Gas 一致")}
+              </span>
+            </div>
+          )}
         </div>
         <button
           className="primary"

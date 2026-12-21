@@ -431,6 +431,123 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     return c.page.locator(".reconciled").innerText();
   }
 
+  it("makes a local last-seat choice, preserves it across language changes and resets the sealed view", async () => {
+    const c = await client(0, origin + "/", true);
+    const { page } = c;
+    const requests = [];
+    await page.route("https://*.bnbchain.org/**", (r) => {
+      requests.push(r.request().url());
+      return r.abort();
+    });
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.locator(".open-experiment").click();
+    const heading = page.locator(".decision h1");
+    const selected = page.locator(".picked-round");
+    assert.match(await heading.innerText(), /1,100/);
+    assert.equal(await selected.count(), 0);
+    assert.equal(await page.locator(".fill-meter").count(), 0);
+    await page.locator(".take-b").press("Enter");
+    await page.locator(".decision h1:focus").waitFor();
+    assert.match(await heading.innerText(), /Round B fills 1,000 NOVA/);
+    assert.match(await heading.innerText(), /100 short/);
+    assert.equal(await selected.count(), 1);
+    assert.equal(await selected.locator("h2 em").innerText(), "B");
+    assert.equal(
+      await page
+        .locator(".split-jump button")
+        .last()
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.equal(await page.locator(".fill-meter").count(), 2);
+    assert.equal(await page.locator(".compare-row .concealed").count(), 0);
+    await page.locator(".target-pick button").first().click();
+    assert.match(await heading.innerText(), /Exact target/);
+    await page.locator(".lang").click();
+    assert.match(await heading.innerText(), /刚好达标/);
+    assert.match(await selected.innerText(), /你的选择/);
+    await page.locator(".target-pick button").last().click();
+    assert.match(await heading.innerText(), /还差 300/);
+    assert.match(
+      await page.locator(".explanation b").innerText(),
+      /两轮都未达标/,
+    );
+    await page.locator(".start-over").click();
+    assert.equal(await selected.count(), 0);
+    assert.equal(await page.locator(".compare-row .concealed").count(), 4);
+    assert.equal(
+      await page.locator(".fill-plot,.fill-meter,.check-now").count(),
+      0,
+    );
+    assert.match(await heading.innerText(), /1,300/);
+    await page.locator(".target-pick button").nth(1).click();
+    await page.locator(".take-a").click();
+    assert.match(await heading.innerText(), /A 轮分得 1,200/);
+    assert.match(await heading.innerText(), /超过目标 100/);
+    assert.equal(
+      await page
+        .locator(".split-jump button")
+        .last()
+        .getAttribute("aria-pressed"),
+      "false",
+    );
+    await page.locator(".start-over").click();
+    await page.locator(".reveal-only").click();
+    assert.equal(await selected.count(), 0);
+    assert.match(await heading.innerText(), /只有 A 轮达标/);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.deepEqual(requests, []);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("keeps failures and imported reports distinct from a successful last-seat check", async () => {
+    const c = await client(0, origin + "/#compare", true);
+    const { page } = c;
+    let attempts = 0;
+    await page.route("https://*.bnbchain.org/**", (r) => {
+      attempts++;
+      return r.abort();
+    });
+    await page.locator(".take-a").click();
+    await page.locator(".check-now").click();
+    await page.locator(".trace-failure").waitFor();
+    assert.equal(await page.locator(".checked-summary").count(), 0);
+    assert.match(
+      await page.locator(".trace-source").innerText(),
+      /Saved example/,
+    );
+    assert.ok(attempts > 0);
+    const current = attempts;
+    const file = require("../fixtures/trace.json");
+    await page.locator(".report-actions input").setInputFiles({
+      name: "trace.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+    await page.locator(".report-details").waitFor();
+    await page.locator(".trace-link").click();
+    assert.match(
+      await page.locator(".check-now").innerText(),
+      /Review saved report/,
+    );
+    assert.equal(await page.locator(".picked-round h2 em").innerText(), "A");
+    await page.locator(".check-now").click();
+    await page.locator(".report-details").waitFor();
+    assert.equal(attempts, current);
+    assert.equal(await page.locator(".checked-summary").count(), 0);
+    assert.match(
+      await page.locator(".trace-source").innerText(),
+      /Unverified report/,
+    );
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
   it("reveals only on demand, changes the target and carries B through replay", async () => {
     const c = await client(0, origin + "/#simulation", true);
     const { page } = c;
@@ -787,11 +904,21 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     });
     const run = page.locator(".pair-run button.pair-action");
     const status = page.locator(".pair-line[role=status]");
-    await run.click();
+    await page.locator(".take-b").click();
+    await page.locator(".check-now").click();
+    assert.match(page.url(), /#trace$/);
     await page
       .locator(".review-progress")
       .filter({ hasText: "Confirming" })
       .waitFor();
+    assert.equal(await page.locator(".checked-summary").count(), 0);
+    await page
+      .getByRole("button", { name: "Why privacy?", exact: true })
+      .click();
+    assert.match(
+      await page.locator(".check-now").innerText(),
+      /Follow the check/,
+    );
     assert.equal(await status.count(), 0);
     await page.locator(".inspect-trace").click();
     await page
@@ -806,6 +933,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".trace-source .fresh").waitFor();
     const source = page.locator(".trace-source");
     assert.match(await source.innerText(), /#100/);
+    const summary = await page.locator(".checked-summary").innerText();
+    assert.match(summary, /6 claims/);
+    assert.match(summary, /24 encrypted fields/);
+    assert.match(summary, /7 \/ 8/);
     assert.match(await page.locator(".gas-panel .pill").innerText(), /7 \/ 8/);
     const read = async (link) =>
       JSON.parse(
@@ -835,7 +966,15 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       ),
     );
     assert.notEqual(calls[0][0].data, calls[1][0].data);
-    await page.locator(".pair-intro .primary").click();
+    assert.equal(await page.locator(".picked-round h2 em").innerText(), "B");
+    assert.match(
+      await page.locator(".check-now").innerText(),
+      /View testnet report/,
+    );
+    await page.locator(".check-now").click();
+    await source.locator(".fresh").waitFor();
+    assert.equal(calls.length, 4);
+    await page.locator(".trace-link").click();
     await page.locator(".fill-plot input").press("End");
     block = "0x65";
     await run.click();
@@ -867,6 +1006,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.match(page.url(), /#trace$/);
     assert.match(await page.locator(".trace-source").innerText(), /#101/);
     await page.locator(".trace-failure").waitFor();
+    assert.equal(await page.locator(".checked-summary").count(), 0);
     assert.equal((await read(source.locator("a[download]"))).trace.block, 101);
     assert.equal(await source.locator(".fresh").count(), 0);
     offline = false;
