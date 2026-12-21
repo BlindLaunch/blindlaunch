@@ -360,10 +360,12 @@ export default function Comparison({
                     "Showing the last successful check.",
                     "下方保留上次成功记录。",
                   )
-                : t(
-                    "Retry or open the saved example below.",
-                    "可重试或查看下方已保存的样例。",
-                  )}
+                : review.reference
+                  ? t("The reference remains unverified.", "原报告仍未核验。")
+                  : t(
+                      "Retry or open the saved example below.",
+                      "可重试或查看下方已保存的样例。",
+                    )}
             </span>
           </p>
         )}
@@ -416,7 +418,10 @@ export default function Comparison({
               </span>
               {review.comparison && !previous && (
                 <span>
-                  {review.comparison.matched} / 16{" "}
+                  {review.comparison.mode === "original"
+                    ? t("Original block", "原区块复跑")
+                    : t("Latest block comparison", "最新区块对照")}{" "}
+                  · {review.comparison.matched} / 16{" "}
                   {t("match the report", "项与报告相符")}
                 </span>
               )}

@@ -2,9 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AbiCoder, keccak256, concat } from "ethers";
 import probe from "../artifacts/contracts/test/CallProbe.sol/CallProbe.json" with { type: "json" };
-import { decodeTrace, runReview, runTrace } from "../src/trace.mts";
+import {
+  checkReport,
+  decodeTrace,
+  runReview,
+  runTrace,
+} from "../src/trace.mts";
 import {
   readReview,
+  readReviewFragment,
+  reviewFragment,
   encodeReview,
   countReadings,
   maxReviewSize,
@@ -336,4 +343,114 @@ test("original replay checks the exact state and each reading, never falls back 
   assert.equal(countReadings(changed, reports.trace.rounds), 14);
   await assert.rejects(simulate(changed), /GAS_MISMATCH/);
   assert.ok(tags.every((t) => t === tag));
+});
+test("shared references round trip only the public block and 16 readings, rejecting malformed data", () => {
+  const hash = reviewFragment(saved);
+  const expected = readReview(JSON.stringify(saved));
+  assert.deepEqual(readReviewFragment(hash), expected);
+  assert.equal(hash.includes(saved.from), false);
+  assert.equal(hash.includes("http"), false);
+  const parts = hash.split("/");
+  assert.equal(parts.length, 6);
+  assert.equal(parts[5].split(".").length, 16);
+  for (const f of [
+    hash.replace("/v1/", "/v2/"),
+    hash.replace(parts[2], "0".repeat(parts[2].length)),
+    hash.replace("/" + parts[3] + "/", "/0/"),
+    hash.replace("/" + parts[3] + "/", "/9007199254740992/"),
+    hash.replace(parts[4], "xyz"),
+    hash.slice(0, hash.lastIndexOf(".")),
+    hash + ".100",
+    hash + "?sale=0xdead",
+    hash + " ".repeat(451),
+    ...[
+      "0",
+      "001",
+      "-2",
+      "5e5",
+      "12/3",
+      "9007199254740991",
+      "https://example.invalid",
+    ].map((n) => hash.slice(0, hash.lastIndexOf(".") + 1) + n),
+  ])
+    assert.throws(() => readReviewFragment(f), /INVALID_REPORT/);
+});
+
+test("combined check compares latest only after both nodes report missing state", async (t) => {
+  const target = readReviewFragment(reviewFragment(saved));
+  const old = "0x" + target.block.toString(16);
+  const fresh = "0x" + (target.block + 100).toString(16);
+  const ok = (result) => Response.json({ jsonrpc: "2.0", id: 1, result });
+  const error = (message, code = -32000) =>
+    Response.json({ jsonrpc: "2.0", id: 1, error: { code, message } });
+  const blocks = [],
+    hosts = new Set();
+  let mode = "pruned";
+  t.mock.method(globalThis, "fetch", async (host, opts) => {
+    hosts.add(host);
+    const primary = host === [...hosts][0];
+    const { method, params } = JSON.parse(opts.body);
+    if (method === "eth_chainId") return ok("0x61");
+    if (method === "eth_getBlockByNumber") {
+      blocks.push(params[0]);
+      if (params[0] === old) {
+        if (primary && mode === "network") throw new TypeError("Unavailable");
+        return ok({
+          number: old,
+          hash: primary && mode === "mismatch" ? digest : target.blockHash,
+        });
+      }
+      return ok({ number: fresh, hash: runtime });
+    }
+    assert.equal(method, "eth_call");
+    if (
+      params[1] === old &&
+      mode !== "available" &&
+      !(mode === "retry" && !primary)
+    ) {
+      if (mode === "reverted")
+        return error("execution reverted: missing trie node", 3);
+      return error("historical state unavailable");
+    }
+    const { data } = params[0];
+    if (data.startsWith(probe.bytecode)) return ok(probe.deployedBytecode);
+    const inputs = keccak256("0x" + data.slice(trace.bytecode.length));
+    return ok(encode({ inputs, gas: target.readings[0] }));
+  });
+  const steps = [];
+  const run = (input = target) =>
+    checkReport(new AbortController().signal, (p) => steps.push(p), input);
+  const result = await run();
+  assert.equal(result.mode, "fallback");
+  assert.equal(hosts.size, 2);
+  assert.deepEqual(blocks, [old, old, "latest", fresh]);
+  assert.equal(result.reports.pair.block, target.block + 100);
+  assert.equal(result.reports.trace.blockHash, runtime);
+  assert.ok(steps.slice(-4).every((p) => p.fallbackFrom === target.block));
+  blocks.length = 0;
+  mode = "mismatch";
+  await assert.rejects(run(), /BLOCK_MISMATCH/);
+  mode = "network";
+  await assert.rejects(run(), TypeError);
+  mode = "reverted";
+  await assert.rejects(run(), /CALL_REVERTED/);
+  mode = "retry";
+  assert.equal((await run()).mode, "original");
+  mode = "available";
+  const wrong = structuredClone(target);
+  wrong.readings[1][2]++;
+  await assert.rejects(run(wrong), /GAS_MISMATCH/);
+  mode = "pruned";
+  const controller = new AbortController();
+  await assert.rejects(
+    checkReport(
+      controller.signal,
+      (p) => {
+        if (p.fallbackFrom) controller.abort();
+      },
+      target,
+    ),
+    { name: "AbortError" },
+  );
+  assert.ok(blocks.every((tag) => tag === old));
 });

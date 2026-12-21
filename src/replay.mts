@@ -110,6 +110,8 @@ async function read(
     throw Error("NO_RECEIPT");
   if (
     method === "eth_call" &&
+    msg?.error?.code !== 3 &&
+    !/execution reverted/i.test(msg?.error?.message ?? "") &&
     /missing trie node|historical state unavailable|state is not available|state has been pruned/i.test(
       msg?.error?.message ?? "",
     )
@@ -128,6 +130,8 @@ async function useHost<T>(
   f: (host: string) => Promise<T>,
   signal: AbortSignal,
 ) {
+  // A missing state on the last host must not mask an earlier RPC or integrity error.
+  let otherFailure: unknown;
   for (const host of hosts) {
     signal.throwIfAborted();
     try {
@@ -136,6 +140,11 @@ async function useHost<T>(
       return await f(host);
     } catch (e) {
       signal.throwIfAborted();
+      if (e instanceof Error && e.message === "HISTORY") {
+        if (host === hosts.at(-1) && otherFailure) throw otherFailure;
+      } else {
+        otherFailure = e ?? Error("RPC");
+      }
       if (
         host === hosts.at(-1) ||
         (e instanceof Error &&
@@ -182,6 +191,7 @@ export async function atBlock<T>(
   return useHost(async (host) => {
     signal.throwIfAborted();
     onConnected?.();
+    signal.throwIfAborted();
     const header: Header = await read(
       host,
       "eth_getBlockByNumber",

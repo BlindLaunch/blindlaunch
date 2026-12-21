@@ -80,6 +80,53 @@ export function readReview(text: string): ReviewTarget {
   return { block, blockHash, readings };
 }
 
+// This version tag identifies the fixed examples and build. It does not
+// authenticate the readings. Shared links are always unverified on arrival.
+export const reviewPrefix = "#trace/";
+const version = [
+  saved.saleRuntimeHash,
+  sample.probeRuntimeHash,
+  ...saved.rounds.map((r) => r.callHash),
+]
+  .map((hash) => hash.slice(2, 18))
+  .join("");
+const linkPrefix = reviewPrefix + "v1/" + version + "/";
+
+export function reviewFragment(trace: Reports["trace"]) {
+  const values = trace.rounds.flatMap((r) => operations.map((k) => r.gas[k]));
+  return (
+    linkPrefix +
+    trace.block +
+    "/" +
+    trace.blockHash.slice(2) +
+    "/" +
+    values.join(".")
+  );
+}
+
+export function readReviewFragment(fragment: string): ReviewTarget {
+  check(fragment.length <= 450 && fragment.startsWith(linkPrefix));
+  const parts = fragment.slice(linkPrefix.length).split("/");
+  check(parts.length === 3 && /^[a-fA-F0-9]{64}$/.test(parts[1]));
+  const positive = (value: string) => {
+    check(
+      /^[1-9][0-9]{0,15}$/.test(value) && Number.isSafeInteger(Number(value)),
+    );
+    return Number(value);
+  };
+  const values = parts[2].split(".");
+  check(values.length === 2 * operations.length);
+  const readings = [
+    values.slice(0, operations.length),
+    values.slice(operations.length),
+  ].map((row) => {
+    const numbers = row.map(positive);
+    check(Number.isSafeInteger(numbers.reduce((sum, n) => sum + n, 0)));
+    return numbers;
+  });
+  return { block: positive(parts[0]), blockHash: "0x" + parts[1], readings };
+}
+
 export function countReadings(
   target: ReviewTarget,
   rounds: Reports["trace"]["rounds"],

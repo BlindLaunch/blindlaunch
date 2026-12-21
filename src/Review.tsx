@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReviewProgress } from "./trace.mts";
 import {
   countReadings,
   encodeReview,
   readReview,
+  readReviewFragment,
+  reviewPrefix,
   maxReviewSize,
   type Reports,
   type ReviewTarget,
@@ -11,10 +13,21 @@ import {
 import { operations } from "./traceKeys.mts";
 
 type Translate = (en: string, zh: string) => string;
-type Reference = { source: "file" | "tab"; target: ReviewTarget };
+type Reference = { source: "file" | "tab" | "link"; target: ReviewTarget };
 const storageKey = "blindlaunch.97.review.v1";
 
+function clearFragment() {
+  if (location.hash.startsWith(reviewPrefix)) {
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + "#trace",
+    );
+  }
+}
+
 function restore(): Reference | undefined {
+  if (location.hash.startsWith(reviewPrefix)) return;
   try {
     const raw = sessionStorage.getItem(storageKey);
     if (raw) return { source: "tab", target: readReview(raw) };
@@ -28,29 +41,44 @@ export function useReview(visible: boolean) {
   const [reports, save] = useState<Reports>();
   const [reference, setReference] = useState<Reference | undefined>(restore);
   const [comparison, setComparison] = useState<{
-    pinned: boolean;
+    mode: "original" | "latest" | "fallback";
     block: number;
     matched: number;
     readings: number[][];
   }>();
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<"link" | "file">();
   const [opening, setOpening] = useState(false);
   const [progress, update] = useState<ReviewProgress>();
   const [failed, fail] = useState<ReturnType<typeof cause>>();
   const [previous, markPrevious] = useState(false);
   const job = useRef<AbortController | null>(null);
-  function cancel() {
+  const cancel = useCallback(() => {
     job.current?.abort();
     job.current = null;
     update(undefined);
     setOpening(false);
-  }
+  }, []);
+  const openLink = useCallback(
+    (fragment: string) => {
+      cancel();
+      fail(undefined);
+      try {
+        setReference({ source: "link", target: readReviewFragment(fragment) });
+        setInvalid(undefined);
+      } catch {
+        setReference(undefined);
+        setInvalid("link");
+      }
+    },
+    [cancel],
+  );
   useEffect(() => {
     if (!visible) cancel();
     return () => job.current?.abort();
-  }, [visible]);
+  }, [visible, cancel]);
   function dismiss() {
     if (job.current) return;
+    clearFragment();
     if (reference?.source === "tab") {
       try {
         sessionStorage.removeItem(storageKey);
@@ -59,16 +87,17 @@ export function useReview(visible: boolean) {
       }
     }
     setReference(undefined);
-    setInvalid(false);
+    setInvalid(undefined);
     fail(undefined);
   }
   async function open(file: File) {
     if (job.current) return;
+    clearFragment();
     const controller = new AbortController();
     job.current = controller;
     setOpening(true);
     setReference(undefined);
-    setInvalid(false);
+    setInvalid(undefined);
     fail(undefined);
     try {
       if (file.size > maxReviewSize) throw Error("INVALID_REPORT");
@@ -76,7 +105,7 @@ export function useReview(visible: boolean) {
       controller.signal.throwIfAborted();
       setReference({ source: "file", target: readReview(text) });
     } catch {
-      if (!controller.signal.aborted) setInvalid(true);
+      if (!controller.signal.aborted) setInvalid("file");
     } finally {
       if (job.current === controller) {
         job.current = null;
@@ -84,34 +113,39 @@ export function useReview(visible: boolean) {
       }
     }
   }
-  async function execute(target?: ReviewTarget) {
-    if (job.current) return;
+  async function execute(action: "latest" | "original" | "check") {
+    if (job.current || (action !== "latest" && !reference)) return;
+    const target = action === "latest" ? undefined : reference?.target;
     const controller = new AbortController();
     job.current = controller;
     fail(undefined);
     markPrevious(!!reports);
-    setInvalid(false);
+    setInvalid(undefined);
     update({ step: "connecting", block: target?.block });
     try {
       const signal = AbortSignal.any([
         controller.signal,
         AbortSignal.timeout(60000),
       ]);
-      const { runReview } = await import("./trace.mts");
+      const { runReview, checkReport } = await import("./trace.mts");
       signal.throwIfAborted();
-      const next = await runReview(
-        signal,
-        (p) => {
-          if (!signal.aborted) update(p);
-        },
-        target,
-      );
+      const progress = (p: ReviewProgress) => {
+        if (!signal.aborted) update(p);
+      };
+      const { reports: next, mode } =
+        action === "check" && target
+          ? await checkReport(signal, progress, target)
+          : {
+              reports: await runReview(signal, progress, target),
+              mode: target ? ("original" as const) : ("latest" as const),
+            };
       signal.throwIfAborted();
+      clearFragment();
       save(next);
       setComparison(
         reference
           ? {
-              pinned: !!target,
+              mode,
               block: reference.target.block,
               readings: reference.target.readings,
               matched: countReadings(reference.target, next.trace.rounds),
@@ -139,7 +173,9 @@ export function useReview(visible: boolean) {
     progress,
     failed,
     previous,
-    run: () => execute(),
+    run: () => execute("latest"),
+    check: () => execute("check"),
+    openLink,
     cancel,
     open,
     opening,
@@ -147,7 +183,7 @@ export function useReview(visible: boolean) {
     reference,
     dismiss,
     comparison,
-    replay: () => reference && execute(reference.target),
+    replay: () => execute("original"),
   };
 }
 
@@ -222,7 +258,14 @@ export function ReviewStatus({
       <span>
         {current + 1} / {steps.length}
       </span>
-      <b>{labels[progress.step]}</b>
+      <b>
+        {progress.fallbackFrom !== undefined &&
+          t(
+            "Original state unavailable. Checking latest block. ",
+            "原区块状态已不可用，改用最新区块对照。",
+          )}
+        {labels[progress.step]}
+      </b>
       {progress.block !== undefined && <span>#{progress.block}</span>}
       <div aria-hidden="true">
         {steps.map((key, i) => (

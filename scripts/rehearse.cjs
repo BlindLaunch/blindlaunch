@@ -1113,6 +1113,22 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(full.schema, "blindlaunch-review-v1");
     assert.equal(JSON.stringify(full).includes("unexpected text"), false);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value) => {
+            window.sharedReport = value;
+          },
+        },
+      });
+      history.replaceState(null, "", "/?invite=private#trace");
+    });
+    await page.locator(".copy-review").click();
+    const copied = await page.evaluate(() => window.sharedReport);
+    const { reviewFragment } = await import("../src/reviewFile.mts");
+    assert.equal(copied, origin + "/" + reviewFragment(full.trace));
+    await page.evaluate(() => history.replaceState(null, "", "/#trace"));
     const attempts = count;
     await open(full);
     await target.waitFor();
@@ -1170,6 +1186,139 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+  });
+
+  it("opens shared reports locally and labels automatic comparisons when both nodes drop the old state", async () => {
+    const saved = require("../fixtures/trace.json");
+    const probe = require("../artifacts/contracts/test/CallProbe.sol/CallProbe.json");
+    const trace = require("../artifacts/contracts/test/RoundTrace.sol/RoundTrace.json");
+    const { reviewFragment } = await import("../src/reviewFile.mts");
+    const fragment = reviewFragment(saved);
+    const url = origin + "/" + fragment;
+    const c = await client(0, url, true);
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 690 });
+    const target = page.locator(".report-target");
+    const result = page.locator(".report-match");
+    const primary = page.locator(".trace .pair-intro .primary");
+    const source = page.locator(".trace-source");
+    const old = "0x" + saved.block.toString(16);
+    const next = "0x" + (saved.block + 300).toString(16);
+    const requests = [];
+    let pause;
+    const held = new Promise((resolve) => {
+      pause = resolve;
+    });
+    let hold = true;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      const ok = (result) =>
+        route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+      requests.push(method);
+      if (method === "eth_chainId") return ok("0x61");
+      if (method === "eth_getBlockByNumber")
+        return ok(
+          params[0] === old
+            ? { number: old, hash: saved.blockHash }
+            : { number: next, hash: "0x" + "2".repeat(64) },
+        );
+      assert.equal(method, "eth_call");
+      if (params[1] === old)
+        return route.fulfill({
+          json: {
+            id,
+            jsonrpc: "2.0",
+            error: { code: -32000, message: "missing trie node" },
+          },
+        });
+      assert.equal(params[1], next);
+      if (hold) await held;
+      if (params[0].data.startsWith(probe.bytecode))
+        return ok(probe.deployedBytecode);
+      assert.ok(params[0].data.startsWith(trace.bytecode));
+      return ok(
+        ethers.AbiCoder.defaultAbiCoder().encode(
+          ["uint32", "bytes32", "bytes32", "uint256[3]", "uint256[8]"],
+          [
+            0x424c0001,
+            saved.saleRuntimeHash,
+            ethers.keccak256(
+              "0x" + params[0].data.slice(trace.bytecode.length),
+            ),
+            [6, 6, 12],
+            Object.values(saved.rounds[0].gas),
+          ],
+        ),
+      );
+    });
+    await target.waitFor();
+    assert.match(await target.innerText(), /Shared link/);
+    assert.match(await source.innerText(), /Unverified/);
+    assert.equal(
+      await page.locator(".copy-review,.checked-summary").count(),
+      0,
+    );
+    assert.equal(requests.length, 0);
+    assert.match(await primary.innerText(), /Check report/);
+    await primary.click();
+    await page
+      .locator(".review-progress")
+      .filter({ hasText: "Original state unavailable" })
+      .waitFor();
+    assert.equal(await page.locator(".replay-target").isDisabled(), true);
+    await primary.click();
+    hold = false;
+    pause();
+    await page.locator(".review-progress").waitFor({ state: "hidden" });
+    assert.equal(await result.count(), 0);
+    assert.equal(page.url(), url);
+    await primary.click();
+    await result.waitFor();
+    assert.match(await result.innerText(), /Original state unavailable/);
+    assert.match(await result.innerText(), /16 \/ 16/);
+    assert.match(await result.innerText(), /#148993252 → #148993552/);
+    assert.equal(page.url(), origin + "/#trace");
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    );
+    await page.locator(".copy-review").click();
+    const field = page.locator(".review-share input");
+    const updated = await field.inputValue();
+    assert.ok(updated.startsWith(origin + "/#trace/v1/"));
+    assert.ok(updated.includes("/148993552/"));
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.locator(".lang").click();
+    assert.match(await result.innerText(), /最新区块对照/);
+    const count = requests.length;
+    await page.goto(url + "?bad");
+    await page
+      .locator(".trace-failure")
+      .filter({ hasText: "复核链接" })
+      .waitFor();
+    assert.equal(
+      await page
+        .locator(".report-target,.checked-summary,.report-match")
+        .count(),
+      0,
+    );
+    await page.goto(updated);
+    await target.filter({ hasText: "148993552" }).waitFor();
+    assert.match(await target.innerText(), /分享链接/);
+    await page.reload();
+    await target.filter({ hasText: "Shared link" }).waitFor();
+    await page.goto(origin + "/?sale=0x" + "1".repeat(40) + fragment);
+    await target.filter({ hasText: "Shared link" }).waitFor();
+    assert.equal(page.url(), url);
+    assert.equal(await page.locator(".watch-result").count(), 0);
+    await page.locator(".dismiss-target").click();
+    assert.equal(page.url(), origin + "/#trace");
+    assert.equal(count, requests.length);
     assert.equal(c.requests, 0);
     assert.equal(c.writes, 0);
   });

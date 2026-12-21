@@ -4,7 +4,9 @@ BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB P
 
 **Start with [the judge walkthrough](docs/judge.md)** or [compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Choose **Pick A** or **Pick B** before seeing the earlier bids. The same request for 1,800 NOVA gets 1,200 in A and 1,000 in B. The white tick marks your minimum fill. Select **Check access and gas** to run the two fixed encrypted samples on BSC Testnet. The browser shows both rounds at the same block. [Verification notes](docs/verification.md) explain what the tests establish.
 
-**Status – December 17, 2026**
+[Open a public report from block 149737027](https://blindlaunch-zama-9b67.vercel.app/#trace/v1/3ca896ec7c78768ce4ca9e1c73e3cd586b53edd15645c506cd492b8799037cc8/149737027/98292af2e864c5ef1d0a52e2c9e3e60e16c828337b4f8c439accf84a7dd43dcc/961168.478001.403082.401082.230462.248544.248544.248544.961168.478001.403082.401082.230462.248544.248544.248544) and select **Check report**. The app compares 16 gas readings without a wallet. If neither node retains the original state, the result shows which newer block was used.
+
+**Status – December 21, 2026**
 
 - The [bilingual application](https://blindlaunch-zama-9b67.vercel.app/) is live and can also run locally. Simulation uses two sample participants and plaintext arithmetic. No wallet required.
 - The testnet interface uses the Zama SDK and the participant's browser wallet on BNB Smart Chain Testnet, chain 97. Each deployment creates one sale.
@@ -47,7 +49,7 @@ The v2 log includes three ciphertext handles, the corresponding input proofs, a 
 
 ### Read-only checks
 
-- `npm run review` runs all four checks together. In **Access & gas**, choose **Save full report** after a successful check. Open the file locally with **Open report** and use **Replay original block** or run `npm run review -- path/to/report.json`. If the original state is unavailable, the browser offers a separate comparison at a newer block.
+- `npm run review` runs all four checks together. After a successful check in **Access & gas**, use **Copy review link** or **Save full report**. A link or file opens as an unverified reference. Choose **Original block only** or run `npm run review -- path/to/report.json` to require the recorded state. **Latest block only** compares the recorded readings with a fresh run.
 - `npm run trace` repeats both examples using an instrumented read-only call per round. In the browser open `/#trace` and choose **Run on BSC Testnet**. With no active report the page shows **Saved example**. Imported or restored data stays labeled **Unverified report** until you run a check. The [recorded report](fixtures/trace.json) tracks the grants on each participant's current fields and measures eight steps per round. This is a comparison of two samples, with no fee prediction or general privacy guarantee.
 - `npm run compare` repeats two public experiments at one BSC testnet block. Compare the input hashes with [the sample report](docs/paired-report.json). The report records a local observation. The simulations produce no permanent state.
 - `npm run inspect:round -- 0x...` checks a deployed standard or guided sale against local runtime code and reports public participation and claims without wallet access. The same reader is available in the Testnet tab.

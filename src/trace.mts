@@ -92,7 +92,11 @@ export async function runTrace(signal: AbortSignal) {
 }
 
 export type ReviewStep = "connecting" | "claims" | "meter" | "confirm";
-export type ReviewProgress = { step: ReviewStep; block?: number };
+export type ReviewProgress = {
+  step: ReviewStep;
+  block?: number;
+  fallbackFrom?: number;
+};
 
 export async function runReview(
   signal: AbortSignal,
@@ -128,4 +132,26 @@ export async function runReview(
   if (target && countReadings(target, reports.trace.rounds) !== 16)
     throw Error("GAS_MISMATCH");
   return reports;
+}
+
+// Only the explicit combined action allows a second, independent comparison.
+// runReview with a target (including the CLI) always stays pinned.
+export async function checkReport(
+  signal: AbortSignal,
+  progress: (update: ReviewProgress) => void,
+  target: ReviewTarget,
+) {
+  try {
+    return {
+      reports: await runReview(signal, progress, target),
+      mode: "original" as const,
+    };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof Error && error.message === "HISTORY")) throw error;
+  }
+  const reports = await runReview(signal, (p) =>
+    progress({ ...p, fallbackFrom: target.block }),
+  );
+  return { reports, mode: "fallback" as const };
 }

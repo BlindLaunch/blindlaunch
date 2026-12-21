@@ -36,6 +36,7 @@ import Verifier from "./Verifier";
 import Comparison from "./Comparison";
 import Trace from "./Trace.tsx";
 import { useReview } from "./Review";
+import { reviewPrefix } from "./reviewFile.mts";
 import Invitation from "./Invitation";
 import { usePublicRound } from "./usePublicRound";
 import TransactionList from "./TransactionList";
@@ -88,6 +89,7 @@ function App() {
     "simulation" | "verify" | "verify-b" | "testnet" | "compare" | "trace";
   const [page, setPage] = useState<Page>(() => {
     if (s.live) return "testnet";
+    if (location.hash.startsWith(reviewPrefix)) return "trace";
     const hash = location.hash.slice(1);
     return hash === "verify" ||
       hash === "verify-b" ||
@@ -101,6 +103,21 @@ function App() {
   const trace = page === "trace";
   const review = useReview(compare || trace);
   const lab = verify || compare || trace;
+  const openLink = review.openLink;
+  useEffect(() => {
+    if (s.live) return;
+    function visitReport() {
+      if (!location.hash.startsWith(reviewPrefix)) return;
+      if (location.search)
+        history.replaceState(null, "", location.pathname + location.hash);
+      openLink(location.hash);
+      setPage("trace");
+      window.scrollTo(0, 0);
+    }
+    visitReport();
+    window.addEventListener("hashchange", visitReport);
+    return () => window.removeEventListener("hashchange", visitReport);
+  }, [s.live, openLink]);
   function choose(mode: Page) {
     setPage(mode);
     s.toggle(mode === "testnet");

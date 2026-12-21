@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -7,11 +7,12 @@ import {
   Download,
   FileUp,
   History,
+  Link2,
   RefreshCw,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { encodeReview } from "./reviewFile.mts";
+import { encodeReview, reviewFragment } from "./reviewFile.mts";
 import recorded from "../fixtures/trace.json" with { type: "json" };
 import { fmt } from "./model";
 import { operations, stages } from "./traceKeys.mts";
@@ -24,6 +25,52 @@ import {
 import "./trace.css";
 
 type Translate = (en: string, zh: string) => string;
+
+function ShareReview({ t, fragment }: { t: Translate; fragment: string }) {
+  const [state, show] = useState<"copied" | "manual">();
+  const url = location.origin + location.pathname + fragment;
+  useEffect(() => {
+    if (state !== "copied") return;
+    const id = setTimeout(() => show(undefined), 2600);
+    return () => clearTimeout(id);
+  }, [state]);
+  const label = t("Review link", "复核链接");
+  return (
+    <div className="review-share">
+      <button
+        className="copy-review"
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            show("copied");
+          } catch {
+            show("manual");
+          }
+        }}
+      >
+        {state === "copied" ? <Check /> : <Link2 />}
+        <span aria-live="polite">
+          {state === "copied"
+            ? t("Link copied", "链接已复制")
+            : t("Copy review link", "复制复核链接")}
+        </span>
+      </button>
+      {state === "manual" && (
+        <label>
+          {t("Select and copy this link", "选中并复制下方链接")}
+          <input
+            readOnly
+            aria-label={label}
+            value={url}
+            onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
 
 export default function Trace({
   t,
@@ -85,7 +132,8 @@ export default function Trace({
   ];
   const max = Math.max(...operations.flatMap((op) => [a.gas[op], b.gas[op]]));
   const same = matchingSteps(display);
-  const checked = live && !review.previous && !invalid;
+  const checked = live && !review.previous && !invalid && !opening;
+  const latestOnly = reference && error === "history";
   const fields = report.rounds.reduce((sum, r) => sum + r.fields.claims, 0);
   return (
     <div className="trace">
@@ -98,12 +146,16 @@ export default function Trace({
           <h1 tabIndex={-1} aria-live="polite">
             {pending
               ? t("Checking both rounds…", "正在复核两轮…")
-              : checked
-                ? t(
-                    "Both rounds passed the access checks",
-                    "两轮权限核验均通过",
-                  )
-                : t("Different fills. Same gas?", "份额不同，Gas 会变吗？")}
+              : checked && comparison && comparison.matched !== 16
+                ? t("Gas differs from the report", "Gas 读数与报告不一致")
+                : checked
+                  ? t(
+                      "Both rounds passed the access checks",
+                      "两轮权限核验均通过",
+                    )
+                  : reference
+                    ? t("Do all 16 readings match?", "16 项 Gas 读数都一致吗？")
+                    : t("Different fills. Same gas?", "份额不同，Gas 会变吗？")}
           </h1>
           <p>
             {checked
@@ -116,10 +168,20 @@ export default function Trace({
                     "Running the fixed A and B samples with read-only calls. The table below keeps its previous source until the block is confirmed.",
                     "正在只读模拟固定样例 A、B。区块确认前，下表仍显示原记录。",
                   )
-                : t(
-                    "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Check both encrypted examples at one block. The comparison page shares this result.",
-                    "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。两组加密样例在同一区块复核，结果与「隐私对照」同步。",
-                  )}
+                : reference
+                  ? latestOnly
+                    ? t(
+                        "The requested state is unavailable. Compare both examples at the latest block without a wallet.",
+                        "节点暂时无法读取所需状态。可在最新区块对照同一组样例，无需钱包。",
+                      )
+                    : t(
+                        "Check the recorded block first. Only if both nodes lack its state will we compare at the latest block. Read only, no wallet required.",
+                        "先复跑原区块。仅当两个节点均缺少历史状态时，才改用最新区块对照。全程只读，无需钱包。",
+                      )
+                  : t(
+                      "The last bidder receives 1,200 NOVA in A and 1,000 in B in the local model. Check both encrypted examples at one block. The comparison page shares this result.",
+                      "本地模型中，最后一席在 A 轮分得 1,200 份，B 轮分得 1,000 份。两组加密样例在同一区块复核，结果与「隐私对照」同步。",
+                    )}
           </p>
           {checked && (
             <div className="checked-summary" role="status">
@@ -142,7 +204,9 @@ export default function Trace({
         <button
           className="primary"
           disabled={opening}
-          onClick={pending ? cancel : run}
+          onClick={
+            pending ? cancel : reference && !latestOnly ? review.check : run
+          }
         >
           {pending ? (
             <>
@@ -154,7 +218,9 @@ export default function Trace({
             <>
               <RefreshCw />
               {reference
-                ? t("Compare at latest block", "在最新区块对照")
+                ? latestOnly
+                  ? t("Compare at latest block", "在最新区块对照")
+                  : t("Check report", "复核报告")
                 : t("Run on BSC Testnet", "在测试网重跑")}
             </>
           )}
@@ -167,23 +233,36 @@ export default function Trace({
             <b>
               {reference.source === "tab"
                 ? t("From this tab", "本标签页上次记录")
-                : t("Opened file", "本地报告")}{" "}
+                : reference.source === "link"
+                  ? t("Shared link", "分享链接")
+                  : t("Opened file", "本地报告")}{" "}
               · #{reference.target.block}
             </b>
             <p>
               {t(
-                "Unverified. Replay at this block to check all 16 gas readings. If its state has expired, compare at the latest block above.",
-                "待复核。按原区块重跑，逐项核对两轮共 16 个 Gas 读数。若历史状态不可用，可用上方按钮在最新区块对照。",
+                "Unverified · 2 rounds, 8 steps each",
+                "待复核 · 两轮样例，每轮八项",
               )}
             </p>
           </div>
-          <button
-            disabled={!!pending}
-            className="replay-target"
-            onClick={review.replay}
-          >
-            {t("Replay original block", "复跑原区块")}
-          </button>
+          <div className="report-options">
+            <button
+              disabled={!!pending}
+              className="replay-target"
+              onClick={review.replay}
+            >
+              {t("Original block only", "只复跑原区块")}
+            </button>
+            {!latestOnly && (
+              <button
+                className="latest-target"
+                disabled={!!pending}
+                onClick={run}
+              >
+                {t("Latest block only", "只对照最新区块")}
+              </button>
+            )}
+          </div>
           <button
             disabled={!!pending}
             className="dismiss-target"
@@ -191,7 +270,9 @@ export default function Trace({
             aria-label={
               reference.source === "tab"
                 ? t("Forget tab record", "清除标签页记录")
-                : t("Close file", "关闭文件")
+                : reference.source === "link"
+                  ? t("Close shared report", "关闭分享报告")
+                  : t("Close file", "关闭文件")
             }
           >
             <X />
@@ -199,9 +280,37 @@ export default function Trace({
         </div>
       )}
       {pending && <ReviewStatus progress={pending} t={t} />}
+      {comparison && checked && (
+        <div
+          className={
+            "report-match" + (comparison.matched === 16 ? "" : " differs")
+          }
+          role="status"
+        >
+          {comparison.matched === 16 ? <Check /> : <Activity />}
+          <b>
+            {comparison.mode === "original"
+              ? t("Original block replayed", "原区块复跑通过")
+              : comparison.mode === "fallback"
+                ? t(
+                    "Original state unavailable · Latest block comparison",
+                    "原区块状态不可用 · 最新区块对照",
+                  )
+                : t("Latest block comparison", "最新区块对照")}
+          </b>
+          <span>
+            #{comparison.block}
+            {comparison.mode !== "original" && " → #" + live.block}
+          </span>
+          <span>
+            {comparison.matched} / 16{" "}
+            {t("gas readings match the report", "项 Gas 读数与报告一致")}
+          </span>
+        </div>
+      )}
       <div className="trace-source">
         <div role="status" aria-live="polite">
-          <b className={live && !review.previous ? "fresh" : ""}>
+          <b className={checked ? "fresh" : ""}>
             {preview
               ? t("Unverified report", "待复核报告")
               : live
@@ -241,6 +350,13 @@ export default function Trace({
             <FileUp />
             {t("Open report", "打开报告")}
           </button>
+          {checked && (
+            <ShareReview
+              key={live.blockHash}
+              t={t}
+              fragment={reviewFragment(live)}
+            />
+          )}
           {!preview && (
             <a
               download={
@@ -267,34 +383,16 @@ export default function Trace({
       </div>
       {invalid && (
         <p className="trace-failure" role="alert">
-          {t(
-            "Open a BlindLaunch full report or gas trace up to 16 KiB. The file must match these two examples and this build.",
-            "请选择不超过 16 KiB 的 BlindLaunch 完整报告或 Gas 报告。样例及合约版本必须匹配。",
-          )}
+          {invalid === "link"
+            ? t(
+                "This link is incomplete or for a different build. Ask for a new review link or open a saved JSON report.",
+                "复核链接不完整或与本版本不匹配。请重新复制链接，或打开已保存的 JSON 报告。",
+              )
+            : t(
+                "Open a BlindLaunch full report or gas trace up to 16 KiB. The file must match these two examples and this build.",
+                "请选择不超过 16 KiB 的 BlindLaunch 完整报告或 Gas 报告。样例及合约版本必须匹配。",
+              )}
         </p>
-      )}
-      {comparison && live && !reference && !invalid && !review.previous && (
-        <div
-          className={
-            "report-match" + (comparison.matched === 16 ? "" : " differs")
-          }
-          role="status"
-        >
-          {comparison.matched === 16 ? <Check /> : <Activity />}
-          <b>
-            {comparison.pinned
-              ? t("Original block replayed", "原区块复跑通过")
-              : t("Latest block comparison", "最新区块对照")}
-          </b>
-          <span>
-            #{comparison.block}
-            {!comparison.pinned && " → #" + live.block}
-          </span>
-          <span>
-            {comparison.matched} / 16{" "}
-            {t("gas readings match the report", "项 Gas 读数与报告一致")}
-          </span>
-        </div>
       )}
       {error && (
         <p className="trace-failure" role="alert">
@@ -321,7 +419,7 @@ export default function Trace({
             </div>
             <p>
               {t(
-                "This file matches the two built-in samples. A replay checks the block hash, six claims, permissions at three stages and every gas reading.",
+                "This reference uses the two built-in samples. A replay checks the block hash, six claims, permissions at three stages and every gas reading.",
                 "报告与内置的两组样例相符。原区块复跑将核验区块哈希、六次领取、三个阶段的字段权限和每一步的 Gas 读数。",
               )}
             </p>
@@ -341,7 +439,7 @@ export default function Trace({
             </dl>
             <small>
               {t(
-                "Opening a report makes no network requests. Replaying uses public examples and local code. No wallet is needed.",
+                "The reference opens locally. The check uses public examples and local code. No wallet is needed.",
                 "打开报告时仅在本地读取。复跑使用公开样例和本地代码，无需钱包。",
               )}
             </small>
@@ -436,7 +534,7 @@ export default function Trace({
                         !invalid &&
                         comparison.readings[k][i] !== round.gas[op] && (
                           <small className="gas-before">
-                            {t("File ", "原值 ")}
+                            {t("Recorded ", "原值 ")}
                             {fmt(comparison.readings[k][i])}
                           </small>
                         )}

@@ -17,7 +17,12 @@ import type { DeploymentQuote, Session, PendingTx } from "./chain";
 import type { Receipt, OnChain } from "./model";
 import { allocate, examples, type Bids } from "./allocation.mts";
 
-const initialAddress = new URLSearchParams(location.search).get("sale") || "";
+import { reviewPrefix } from "./reviewFile.mts";
+
+// A report link opens locally, even if someone appends an invitation query.
+const initialAddress = location.hash.startsWith(reviewPrefix)
+  ? ""
+  : new URLSearchParams(location.search).get("sale") || "";
 // Only wrap read operations. A timed-out read must never trigger a new write.
 async function boundedRead<T>(read: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
