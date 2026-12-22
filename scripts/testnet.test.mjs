@@ -8,7 +8,13 @@ import {
   transactionFragment,
   readTransactionFragment,
 } from "../src/journalUrl.mts";
-import { rehearseGuided } from "../src/guidedReplay.mts";
+import {
+  rehearseGuided,
+  readGuidedReport,
+  readGuidedFragment,
+} from "../src/guidedReplay.mts";
+import { guidedLink } from "../src/guidedUrl.mts";
+import savedReport from "../docs/guided-report.json" with { type: "json" };
 import { concat, keccak256 } from "ethers";
 import samples from "../fixtures/guided.json" with { type: "json" };
 import probe from "../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json" with { type: "json" };
@@ -224,6 +230,91 @@ test("guided replay rejects arbitrary input or a cancelled task before contactin
     name: "AbortError",
   });
   assert.equal(requests.length, 0);
+});
+test("a browser export is a local sample reference with no trusted verdict or endpoint", (t) => {
+  const requests = node(t);
+  const ref = readGuidedReport(JSON.stringify(savedReport));
+  assert.deepEqual(Object.keys(ref).sort(), [
+    "block",
+    "blockHash",
+    "inputHash",
+    "sampleBid",
+  ]);
+  const fragment = new URL(guidedLink(savedReport), "https://example.org/")
+    .hash;
+  assert.deepEqual(readGuidedFragment(fragment), ref);
+  const flipped = Object.fromEntries(Object.entries(savedReport).reverse());
+  assert.deepEqual(readGuidedReport(JSON.stringify(flipped)), ref);
+  for (const change of [
+    { chainId: 56 },
+    { block: 0 },
+    { block: -1 },
+    { block: 1.2 },
+    { blockHash: "0x" + "00".repeat(32) },
+    { sampleBid: 900 },
+    { inputHash: hash },
+    { probeRuntimeHash: hash },
+    { saleRuntimeHash: hash },
+    { node: "https://example.org" },
+    { checkedAccess: { ...savedReport.checkedAccess, publicDecryption: true } },
+    { checkedAccess: { ...savedReport.checkedAccess, granted: ["public"] } },
+    { scope: "confirmed" },
+  ])
+    assert.throws(
+      () => readGuidedReport(JSON.stringify({ ...savedReport, ...change })),
+      /REFERENCE/,
+    );
+  for (const text of ["{}", "[]", "null", "invalid", " ".repeat(8193)])
+    assert.throws(() => readGuidedReport(text), /REFERENCE/);
+  for (const bad of [
+    fragment + "/",
+    fragment.replace("/97/", "/56/"),
+    fragment.replace("/1800/", "/900/"),
+    fragment.replace(String(savedReport.block), "0"),
+    fragment.replace(String(savedReport.block), "9007199254740992"),
+    fragment.slice(0, -1),
+    fragment.replace("sample1", "v1"),
+    fragment + "?rpc=other",
+  ]) {
+    assert.throws(() => readGuidedFragment(bad), /REFERENCE/);
+  }
+  assert.equal(requests.length, 0);
+});
+test("saved rehearsals use only the requested block and the exact built-in input", async (t) => {
+  const requests = node(t, (method) =>
+    method === "eth_call" ? probe.deployedBytecode : undefined,
+  );
+  const pin = readGuidedReport(
+    JSON.stringify({ ...savedReport, block: 66, blockHash: hash }),
+  );
+  await assert.rejects(
+    rehearseGuided(900, new AbortController().signal, pin),
+    /REFERENCE/,
+  );
+  assert.equal(requests.length, 0);
+  const report = await rehearseGuided(1800, new AbortController().signal, pin);
+  assert.deepEqual(report, { ...savedReport, block: 66, blockHash: hash });
+  assert.deepEqual(
+    requests.slice(1).map((r) => r.params.at(r.method === "eth_call" ? 1 : 0)),
+    ["0x42", "0x42", "0x42"],
+  );
+  const { from, data } = requests[2].params[0];
+  assert.equal(keccak256(concat([from, data])), pin.inputHash);
+});
+test("a changed saved block never becomes a run on latest", async (t) => {
+  const requests = node(t);
+  const pin = readGuidedReport(JSON.stringify({ ...savedReport, block: 66 }));
+  await assert.rejects(
+    rehearseGuided(1800, new AbortController().signal, pin),
+    /BLOCK_MISMATCH/,
+  );
+  assert.ok(
+    requests.every(
+      (r) =>
+        r.method === "eth_chainId" ||
+        (r.method === "eth_getBlockByNumber" && r.params[0] === "0x42"),
+    ),
+  );
 });
 test("guided replay rejects an unrelated runtime", async (t) => {
   const requests = node(t);

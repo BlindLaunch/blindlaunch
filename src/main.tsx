@@ -63,7 +63,7 @@ import { fmt, short } from "./model";
 import { DemoMath } from "./DemoMath";
 import "./demo.css";
 
-const TransactionReview = React.lazy(() => import("./TransactionReview"));
+const ReadOnly = React.lazy(() => import("./ReadOnly"));
 function Root() {
   const [en, setEn] = useState(() => {
     const defaultEnglish = !navigator.language.toLowerCase().startsWith("zh");
@@ -83,9 +83,8 @@ function Root() {
       /* In-memory preference for restricted browsers. */
     }
   }, [en]);
-  if (
-    new URLSearchParams(location.search).getAll("view").includes("transactions")
-  )
+  const views = new URLSearchParams(location.search).getAll("view");
+  if (views.includes("transactions") || views.includes("rehearsal"))
     return (
       <React.Suspense
         fallback={
@@ -94,7 +93,11 @@ function Root() {
           </main>
         }
       >
-        <TransactionReview t={t} toggleLanguage={() => setEn(!en)} />
+        <ReadOnly
+          rehearsal={!views.includes("transactions")}
+          t={t}
+          toggleLanguage={() => setEn(!en)}
+        />
       </React.Suspense>
     );
   return <App en={en} setEn={setEn} t={t} />;

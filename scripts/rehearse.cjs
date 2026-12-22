@@ -2550,6 +2550,184 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
     assert.equal(c.decryptions, 0);
   });
+  const exported = require("../docs/guided-report.json");
+  const guidedFile = (data) => ({
+    name: "sample.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  const savedBlock = "0x" + exported.block.toString(16);
+  async function sampleNode(page, handle) {
+    const log = [];
+    const probe = require("../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json");
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { method, params, id } = route.request().postDataJSON();
+      log.push([method, params[method === "eth_call" ? 1 : 0]]);
+      const latest = params[0] === "latest" || params[0] === "0x42";
+      const data = {
+        eth_chainId: "0x61",
+        eth_getBlockByNumber: latest
+          ? { number: "0x42", hash: "0x" + "ab".repeat(32) }
+          : { number: savedBlock, hash: exported.blockHash },
+        eth_call: probe.deployedBytecode,
+      };
+      assert.ok(Object.hasOwn(data, method));
+      if (method === "eth_call") {
+        assert.ok(params[0].data.startsWith(probe.bytecode));
+        assert.equal(params[0].value, "0x0");
+      }
+      const reply = await handle?.(method, params);
+      await route.fulfill({
+        json: { id, jsonrpc: "2.0", ...(reply ?? { result: data[method] }) },
+      });
+    });
+    return log;
+  }
+  it("opens a saved rehearsal on a phone, checks the same block and shares only references", async () => {
+    const { guidedLink } = await import("../src/guidedUrl.mts");
+    const c = await client(0, origin + "/?view=rehearsal", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 650 });
+    const log = await sampleNode(page);
+    await page.locator(".gr-options button").first().click();
+    const picker = page.locator(".gr-try input[type=file]");
+    await picker.setInputFiles(guidedFile(exported));
+    await page.locator(".gr-pin").waitFor();
+    assert.equal(
+      await page.locator(".gr-ok,.gr-share,.gr-granted,.wallet").count(),
+      0,
+    );
+    assert.equal(log.length, 0);
+    await page.locator(".gr-try .primary").click();
+    await page.locator(".gr-ok").waitFor();
+    assert.match(
+      await page.locator(".gr-ok").innerText(),
+      /Original block matched/,
+    );
+    assert.deepEqual(log, [
+      ["eth_chainId", undefined],
+      ["eth_getBlockByNumber", savedBlock],
+      ["eth_call", savedBlock],
+      ["eth_getBlockByNumber", savedBlock],
+    ]);
+    assert.equal(await page.locator(".gr-private").count(), 8);
+    assert.equal(await page.locator(".gr-granted").count(), 8);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.ok(
+      await page
+        .locator(".gr-heading")
+        .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    );
+    const href = await page.locator(".gr-share a").getAttribute("href");
+    assert.deepEqual(
+      JSON.parse(decodeURIComponent(href.split(",")[1])),
+      exported,
+    );
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    );
+    await page.locator(".gr-share button").click();
+    const share = await page.locator(".gr-share input").inputValue();
+    assert.equal(share, new URL(guidedLink(exported), origin).href);
+    await picker.setInputFiles(guidedFile({ ...exported, sampleBid: 3000 }));
+    await page.locator(".gr-try [role=alert]").waitFor();
+    assert.equal(
+      await page.locator(".gr-pin,.gr-ok,.gr-granted,.gr-share").count(),
+      0,
+    );
+    assert.equal(log.length, 4);
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+  it("offers the right offline viewer for a guided file in the transaction reviewer", async () => {
+    const { guidedLink } = await import("../src/guidedUrl.mts");
+    const c = await client(0, origin + "/?view=transactions", true, "okx");
+    const { page } = c;
+    const log = await sampleNode(page);
+    const picker = page.locator(".tx-empty input[type=file]");
+    await picker.setInputFiles(guidedFile(exported));
+    assert.equal(
+      await page.locator(".tx-problem a").getAttribute("href"),
+      guidedLink(exported),
+    );
+    assert.equal(await page.locator(".tx-summary,.tx-good").count(), 0);
+    await picker.setInputFiles(guidedFile({ ...exported, block: 0 }));
+    await page.locator(".tx-problem a").waitFor({ state: "detached" });
+    await page.locator(".tx-problem").waitFor();
+    assert.equal(log.length + c.requests + c.writes + c.decryptions, 0);
+  });
+  it("keeps a pruned original unverified until a separate latest run is requested", async () => {
+    const { guidedLink } = await import("../src/guidedUrl.mts");
+    const c = await client(0, origin + guidedLink(exported), true, "okx");
+    const { page } = c;
+    const log = await sampleNode(page, (method, params) => {
+      if (method === "eth_call" && params[1] === savedBlock)
+        return { error: { code: -32000, message: "missing trie node" } };
+    });
+    await page.locator(".gr-pin").waitFor();
+    assert.equal(await page.locator(".gr-ok,.gr-share").count(), 0);
+    assert.equal(log.length, 0);
+    await page.locator(".gr-try .primary").click();
+    assert.match(
+      await page.locator(".gr-try [role=alert]").innerText(),
+      /original state/,
+    );
+    assert.ok(log.every(([, tag]) => !tag || tag === savedBlock));
+    assert.equal(await page.locator(".gr-ok,.gr-granted,.gr-share").count(), 0);
+    const fresh = page.locator(".gr-try .primary");
+    assert.match(await fresh.innerText(), /Run at latest block/);
+    await fresh.click();
+    assert.match(await page.locator(".gr-ok").innerText(), /New run/);
+    assert.match(
+      await page.locator(".gr-confirmed").innerText(),
+      /does not verify/,
+    );
+    assert.equal(
+      await page.locator(".gr-confirmed .gr-block").innerText(),
+      "#66",
+    );
+    assert.equal(
+      await page.locator(".gr-pin .gr-block").innerText(),
+      "#" + exported.block,
+    );
+    await page.locator(".gr-alternatives button").last().click();
+    assert.equal(await page.locator(".gr-ok,.gr-share,.gr-pin").count(), 0);
+    assert.equal(page.url(), origin + "/?view=rehearsal");
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+  it("discards a delayed guided result when cancelled or navigated to a malformed link", async () => {
+    const { guidedLink } = await import("../src/guidedUrl.mts");
+    const c = await client(0, origin + guidedLink(exported), true, "okx");
+    const { page } = c;
+    let seen = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    await sampleNode(page, async (method) => {
+      if (method === "eth_call") {
+        seen.resolve();
+        await gate.promise;
+      }
+    });
+    const run = page.locator(".gr-try .primary");
+    await run.click();
+    await seen.promise;
+    await run.click();
+    assert.equal(await page.locator(".gr-ok,.gr-share").count(), 0);
+    seen = Promise.withResolvers();
+    await run.click();
+    await seen.promise;
+    await page.evaluate(() => (location.hash = "#sample1/97/bad"));
+    await page.locator(".gr-try [role=alert]").waitFor();
+    gate.resolve();
+    await page.locator(".lang").click();
+    assert.equal(
+      await page.locator(".gr-ok,.gr-share,.gr-pin,.gr-granted").count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
   it("rehearses the selected guided example without the wallet and clears stale results", async () => {
     const c = await client(0, origin + "/#testnet", true, "okx");
     const { page } = c;
@@ -2602,6 +2780,11 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const href = await result.locator("[download]").getAttribute("href");
     const report = JSON.parse(decodeURIComponent(href.split(",")[1]));
     assert.equal(report.sampleBid, 900);
+    const { guidedLink } = await import("../src/guidedUrl.mts");
+    assert.equal(
+      await panel.locator(".guided-open").getAttribute("href"),
+      guidedLink(report),
+    );
     assert.equal(report.inputHash, calls[0]);
     assert.equal(report.checkedAccess.fields.length, 4);
     assert.equal(report.checkedAccess.publicDecryption, false);

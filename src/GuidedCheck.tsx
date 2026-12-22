@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { GuidedReport } from "./guidedReplay.mts";
 import { testnet } from "./testnet.mts";
+import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
 type Translate = (en: string, zh: string) => string;
 type Status = "idle" | "running" | "unavailable" | "mismatch" | GuidedReport;
@@ -164,6 +165,19 @@ export default function GuidedCheck({ bid, t }: { bid: number; t: Translate }) {
           </>
         )}
       </button>
+      {!busy && (
+        <a
+          className="guided-open"
+          href={report ? guidedLink(report) : rehearsalQuery}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {report
+            ? t("Replay or share this run", "复验或分享本次演练")
+            : t("Open a saved report", "打开已保存的演练报告")}{" "}
+          <ArrowUpRight />
+        </a>
+      )}
     </div>
   );
 }

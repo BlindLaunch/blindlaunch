@@ -17,7 +17,9 @@ BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB P
 
 Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet) in a fresh tab and leave **One wallet** selected. On a phone, tap **Rehearse without a wallet** to jump to the preview. Choose 900, 1,800 or 3,000 credits. The preview calculates the fill and refund locally. Select **Rehearse on testnet** to replay the corresponding encrypted example. Expand **Claim and permissions verified** to see which roles have access to all four fields.
 
-Compare the input hash in **Save report** with the output of `npm run replay:guided -- 1800` for the middle example. See [a browser export](docs/guided-report.json) from block 149949000. Each replay reads a new testnet snapshot. The block can change. The example amount is a label and the replay does not decrypt or validate the preview amounts.
+For a direct [wallet-free rehearsal](https://blindlaunch-zama-9b67.vercel.app/?view=rehearsal), select **Run on BSC Testnet**. Check the four rows of receipt permissions, then save the JSON or copy the replay link. The input hash for the middle example matches `npm run replay:guided -- 1800`. The example amount is a label. The simulation leaves receipts encrypted and cannot confirm the local preview amounts.
+
+Use **Open report** with a saved file such as [the 1,800-credit example](docs/guided-report.json). Opening a link or file selects a bundled sample and a block without calling a node. **Replay original block** checks the block number and hash, runs the built-in input there and rechecks that block. If the nodes have dropped its state, **Run at latest block** starts a separate simulation. The new report has its own block and does not establish what happened at the saved block. These read-only reports contain no public transactions.
 
 ### Walkthrough by feature
 

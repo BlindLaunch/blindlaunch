@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Check,
   CircleCheck,
   Clock3,
   Download,
-  Globe2,
   ListChecks,
   RefreshCw,
   ShieldCheck,
@@ -25,11 +23,10 @@ import { atBlock } from "./replay.mts";
 import { testnet } from "./testnet.mts";
 import { short } from "./model";
 import TransactionShare from "./TransactionShare";
-import "./transactionReview.css";
+import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
 type Translate = (en: string, zh: string) => string;
 type Result = Awaited<ReturnType<typeof verifyJournal>>;
-type Props = { t: Translate; toggleLanguage: () => void };
 
 function readLink(fragment: string): Bundle | undefined {
   if (!fragment) return;
@@ -100,53 +97,13 @@ function problem(code: string, t: Translate) {
   }
 }
 
-export default function TransactionReview({ t, toggleLanguage }: Props) {
-  const [revision, refresh] = useState(0);
-  useEffect(() => {
-    const change = () => refresh((n) => n + 1);
-    window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
-  }, []);
-  useEffect(() => {
-    document.title = t(
-      "Transaction review · BlindLaunch",
-      "交易核验 · BlindLaunch",
-    );
-  }, [t]);
-  return (
-    <>
-      <header>
-        <div className="frame bar">
-          <a href={location.pathname} className="brand">
-            <img src="/mark.svg" alt="" />
-            BlindLaunch
-          </a>
-          <div className="tools">
-            <button className="lang" onClick={toggleLanguage}>
-              <Globe2 />
-              {t("中文", "EN")}
-            </button>
-          </div>
-        </div>
-      </header>
-      <main className="frame tx-review">
-        <div className="between tx-nav">
-          <a href={location.pathname + "#testnet"}>
-            <ArrowLeft />
-            {t("Testnet", "测试网")}
-          </a>
-          <span>
-            <ShieldCheck />
-            {t("Read only", "只读核验")} · BSC Testnet · 97
-          </span>
-        </div>
-        <ReviewPanel key={revision} fragment={location.hash} t={t} />
-      </main>
-    </>
-  );
-}
-
-function ReviewPanel({ fragment, t }: { fragment: string; t: Translate }) {
+export default function TransactionReview({
+  fragment,
+  t,
+}: {
+  fragment: string;
+  t: Translate;
+}) {
   const [source, setSource] = useState<Bundle | undefined>(() => {
     try {
       return readLink(fragment);
@@ -156,6 +113,7 @@ function ReviewPanel({ fragment, t }: { fragment: string; t: Translate }) {
   });
   const [error, fail] = useState(!source && fragment ? "LINK" : "");
   const [result, setResult] = useState<Result>();
+  const [sample, setSample] = useState("");
   const [busy, setBusy] = useState<"open" | "verify">();
   const [count, update] = useState(0);
   const ref = useRef<AbortController | null>(null);
@@ -198,12 +156,24 @@ function ReviewPanel({ fragment, t }: { fragment: string; t: Translate }) {
   async function addFiles(files: File[]) {
     if (!files.length || ref.current) return;
     const job = start("open");
+    setSample("");
     try {
       if (files.length > 8 || files.some((f) => f.size > 32768))
         throw Error("FILE");
-      const incoming = parseJournals(
-        await Promise.all(files.map((f) => f.text())),
-      );
+      const texts = await Promise.all(files.map((f) => f.text()));
+      job.signal.throwIfAborted();
+      if (
+        texts.length === 1 &&
+        JSON.parse(texts[0])?.schema === "blindlaunch-guided-v1"
+      ) {
+        const { readGuidedReport } = await import("./guidedReplay.mts");
+        const ref = readGuidedReport(texts[0]);
+        job.signal.throwIfAborted();
+        setSample(guidedLink(ref));
+        fail("GUIDED");
+        return;
+      }
+      const incoming = parseJournals(texts);
       job.signal.throwIfAborted();
       const bundle = source
         ? parseJournals([exportBundle(source), exportBundle(incoming)])
@@ -284,7 +254,17 @@ function ReviewPanel({ fragment, t }: { fragment: string; t: Translate }) {
   );
   const issue = error && (
     <p className="tx-problem" role="alert">
-      {problem(error, t)}
+      {error === "GUIDED" ? (
+        <>
+          {t("This file contains a simulation. ", "这份文件记录的是只读演练。")}
+          <a href={sample} target="_blank" rel="noreferrer">
+            {t("Replay it at its original block", "打开原区块复验")}{" "}
+            <ArrowUpRight />
+          </a>
+        </>
+      ) : (
+        problem(error, t)
+      )}
     </p>
   );
   if (!source)
@@ -303,7 +283,14 @@ function ReviewPanel({ fragment, t }: { fragment: string; t: Translate }) {
         <small>
           {t("No wallet or signature required.", "无需钱包或签名。")}
         </small>
-        <a className="tx-try" href={location.pathname + "#compare"}>
+        <a className="tx-try" href={rehearsalQuery}>
+          {t(
+            "Run a simulation or open a rehearsal report",
+            "免钱包演练或打开演练报告",
+          )}{" "}
+          <ArrowUpRight />
+        </a>
+        <a className="tx-alternate" href={location.pathname + "#compare"}>
           {t(
             "No records yet? Try the two sample rounds",
             "还没有交易记录？先试试两轮盲选",

@@ -1,0 +1,296 @@
+.gr-layout {
+  align-items: stretch;
+}
+.gr-try {
+  background:
+    radial-gradient(ellipse at top left, #13312e, transparent 68%), var(--panel);
+}
+.gr-layout .gr-top {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gr-top .kicker {
+  font-size: 11px;
+}
+.gr-open {
+  color: #ccdce8;
+  font-size: 12px;
+  min-height: 32px;
+}
+.gr-layout h1 {
+  margin: 17px 0 12px;
+}
+.gr-layout p,
+.gr-hint {
+  margin: 0;
+  color: #bac9d7;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.gr-layout .panel > small {
+  font-size: 12px;
+  color: #a6b7c8;
+  line-height: 1.55;
+}
+.gr-try > small {
+  text-align: center;
+  padding-top: 12px;
+}
+.gr-pin,
+.gr-options {
+  display: flex;
+  align-items: center;
+  margin: 22px 0 18px;
+  min-height: 54px;
+  gap: 6px;
+}
+.gr-options button {
+  flex: 1;
+  font: 600 17px var(--number);
+  gap: 4px;
+  border: 1px solid #344451;
+  background: #0d161c;
+  border-radius: 10px;
+  padding: 14px 3px;
+}
+.gr-options button[aria-pressed="true"] {
+  background: #153931;
+  color: var(--mint);
+  border-color: #5fc6a6;
+}
+.gr-options small,
+.gr-values small {
+  font:
+    550 12px "Manrope Variable",
+    sans-serif;
+}
+.gr-pin {
+  justify-content: space-between;
+  border-block: 1px solid #2c4245;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.gr-pin span,
+.gr-confirmed strong {
+  font-size: 13px;
+  color: #bdceda;
+}
+.gr-block,
+.gr-pin b {
+  font: 600 15px var(--number);
+  color: var(--mint);
+  gap: 4px;
+  vertical-align: middle;
+}
+.gr-block svg {
+  width: 15px;
+  height: 15px;
+}
+.gr-calc {
+  border: 1px solid #293c43;
+  border-radius: 13px;
+  padding: 17px 18px;
+  background: #09101794;
+  color: #aec1d0;
+  font-size: 12px;
+  margin-bottom: 22px;
+}
+.gr-strip {
+  display: flex;
+  background: #b3a4ff;
+  height: 9px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 15px 0;
+}
+.gr-strip i {
+  background: var(--mint);
+}
+.gr-values div:last-child {
+  text-align: right;
+}
+.gr-values b {
+  display: block;
+  font: 650 27px/1.2 var(--number);
+  color: var(--mint);
+  margin-top: 3px;
+}
+.gr-values div:last-child b {
+  color: #bbaaff;
+}
+.gr-values small {
+  color: #bdcddd;
+}
+.gr-layout .primary {
+  margin-top: auto;
+  min-height: 48px;
+}
+.gr-try .gr-history {
+  color: #f2c78f;
+}
+.gr-try .tx-problem {
+  margin: 0 0 16px;
+}
+.gr-alternatives {
+  margin-top: 9px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gr-alternatives button,
+.gr-share button,
+.gr-share a {
+  font-size: 13px;
+  color: var(--mint);
+  min-height: 34px;
+}
+.gr-alternatives button:last-child {
+  color: #bbcfde;
+}
+.gr-heading {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 3px 0 15px;
+}
+.gr-heading h2 {
+  color: var(--ink);
+  margin: 0;
+}
+.gr-heading span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 12px;
+  color: #b9c8da;
+}
+.gr-heading .gr-ok,
+.gr-granted,
+.gr-hint svg {
+  color: var(--mint);
+}
+.gr-grid {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 17px 0;
+  font-size: 13px;
+  table-layout: fixed;
+}
+.gr-grid th,
+.gr-grid td {
+  height: 41px;
+  text-align: center;
+  padding: 0;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+.gr-grid thead th {
+  font-size: 12px;
+  color: #adbed0;
+  font-weight: 550;
+}
+.gr-grid th:first-child {
+  text-align: left;
+  width: 29%;
+}
+.gr-grid tbody th {
+  font-weight: 600;
+}
+.gr-grid td {
+  color: #627482;
+}
+.gr-grid svg {
+  vertical-align: middle;
+}
+.gr-grid .gr-granted {
+  stroke-width: 2.5;
+}
+.gr-grid .gr-private {
+  width: 15px;
+  color: #b4a7ff;
+}
+.gr-hint {
+  display: flex;
+  gap: 9px;
+  background: #15222a;
+  border-radius: 10px;
+  padding: 13px;
+  font-size: 13px;
+}
+.gr-hint svg {
+  margin-top: 2px;
+}
+.gr-access > small {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.gr-confirmed p {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.gr-share .between {
+  gap: 3px 10px;
+  flex-wrap: wrap;
+}
+.gr-share input {
+  width: 100%;
+  font: 12px var(--number);
+  border: 1px solid #456b65;
+  border-radius: 7px;
+  padding: 8px;
+}
+@media (max-width: 580px) {
+  .gr-layout .gr-top .kicker {
+    font-size: 10px;
+  }
+  .gr-layout p {
+    font-size: 13px;
+  }
+  .gr-layout .gr-options,
+  .gr-pin {
+    margin: 14px 0;
+  }
+  .gr-options button {
+    padding: 10px 0;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .gr-options small {
+    font-size: 11px;
+  }
+  .gr-calc {
+    padding: 13px;
+    margin-bottom: 16px;
+  }
+  .gr-strip {
+    margin: 11px 0;
+  }
+  .gr-values b {
+    font-size: 22px;
+  }
+  .gr-values small,
+  .gr-try > small {
+    font-size: 11px;
+  }
+  .gr-alternatives button,
+  .gr-share button,
+  .gr-share a {
+    font-size: 12px;
+  }
+  .gr-grid {
+    font-size: 12px;
+    margin: 12px 0;
+  }
+  .gr-grid thead th {
+    font-size: 11px;
+  }
+  .gr-heading h2 {
+    font-size: 18px;
+  }
+  .gr-heading {
+    margin: 0 0 10px;
+  }
+  .gr-grid th,
+  .gr-grid td {
+    height: 36px;
+  }
+}
