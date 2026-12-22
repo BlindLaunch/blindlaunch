@@ -26,6 +26,7 @@ import { testnet } from "./testnet.mts";
 import { allocate, examples } from "./allocation.mts";
 import { fmt } from "./model";
 import "./guidedReview.css";
+import BrowserCheck from "./BrowserCheck";
 
 type Translate = (en: string, zh: string) => string;
 type Request = "open" | "original" | "latest";
@@ -463,7 +464,7 @@ export default function GuidedReview({
       </section>
       <section className="panel gr-access" ref={access}>
         <div className="between gr-heading">
-          <h2>{t("Receipt access", "回执权限")}</h2>
+          <h2>{t("Sample access", "内置样例权限")}</h2>
           <span role="status" className={ready ? "gr-ok" : ""}>
             {ready ? (
               <CircleCheck />
@@ -482,8 +483,8 @@ export default function GuidedReview({
                 "加密认购、结算和领取均已模拟完成。合约逐项检查了四个字段的访问权限。",
               )
             : t(
-                "Run the encrypted bid through settlement and claim to check who has access to each field.",
-                "模拟加密认购、结算与领取，查看哪些角色有权访问各项数据。",
+                "Run the selected sample to check who can access its receipt after settlement and claim.",
+                "运行所选内置样例，查看模拟结算和领取后谁有权访问各项回执数据。",
               )}
         </p>
         <AccessGrid ok={ready} t={t} />
@@ -528,6 +529,7 @@ export default function GuidedReview({
           )}
         </small>
       </section>
+      {!pin && !bad && <BrowserCheck t={t} disabled={!!task} />}
     </div>
   );
 }

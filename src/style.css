@@ -279,6 +279,29 @@ h1 b {
   line-height: 1.6;
   font-size: 15px;
 }
+.home-rehearsal {
+  font-size: 13px;
+  margin-left: 14px;
+  font-weight: 700;
+  vertical-align: middle;
+  color: var(--mint);
+  gap: 4px;
+}
+.home-rehearsal:hover {
+  text-decoration: underline;
+}
+.home-rehearsal svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 1050px) {
+  .home-rehearsal {
+    display: flex;
+    width: fit-content;
+    min-height: 32px;
+    margin: 4px 0 0;
+  }
+}
 .stats {
   margin-top: 32px;
   gap: 36px;

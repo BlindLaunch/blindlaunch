@@ -1,4 +1,4 @@
-import { formatEther, formatUnits } from "ethers";
+import { formatEther, formatUnits, parseEther } from "ethers";
 import { atBlock } from "./replay.mts";
 import guidedBuild from "./guidedBuild.mts";
 import standardBuild from "./saleBuild.mts";
@@ -41,6 +41,10 @@ export function walletQuote(
   };
 }
 
+// Compare the integer cost shown to the user, even when the difference is one wei.
+export function needsFeeReview(previous: string, current: string) {
+  return parseEther(current) > parseEther(previous);
+}
 export type PublicEstimate = Awaited<ReturnType<typeof estimateWithoutWallet>>;
 
 export async function estimateWithoutWallet(

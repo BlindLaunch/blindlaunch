@@ -13,6 +13,12 @@ BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB P
 - The public testnet relayer produced three encrypted input proofs. A single read-only BSC testnet call executed the three joins, settlement, all three claims and checks on 12 encrypted fields. This created no persistent sale, transaction hash or decryptable receipt.
 - A persistent testnet contract and wallet-authorized decryption are still pending. Do not use real funds. NOVA and credits are internal non-transferable units. There is no real token, issuer payout or redemption.
 
+### Check browser encryption before deployment
+
+On [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), select **Test this browser** before starting the ten-minute round. This optional check runs without a wallet. It uses the same browser encryption function as a bid, a fixed public amount of 1,800 and disposable address labels. The Zama test relayer produces a new input proof. A read-only call then simulates bidding, settlement and claim and checks access to four encrypted fields. The block number and input hash identify this check. Neither proves a persistent deployment or wallet decryption.
+
+**Check setup** estimates the deployment fee after you connect. If the estimate rises before the wallet request, the app shows the updated amount and pauses. Review it before pressing deploy again. The wallet’s final fee can still change.
+
 ### Rehearse the last seat without a wallet
 
 Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet) in a fresh tab and leave **One wallet** selected. On a phone, tap **Rehearse without a wallet** to jump to the preview. Choose 900, 1,800 or 3,000 credits. The preview calculates the fill and refund locally. Select **Rehearse on testnet** to replay the corresponding encrypted example. Expand **Claim and permissions verified** to see which roles have access to all four fields.

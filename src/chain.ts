@@ -7,7 +7,7 @@ import {
   isError,
   type TransactionResponse,
 } from "ethers";
-import { walletQuote } from "./deployment.mts";
+import { needsFeeReview, walletQuote } from "./deployment.mts";
 import { ensureTestnet } from "./testnet.mts";
 import data from "./saleBuild.mts";
 import guidedData from "./guidedBuild.mts";
@@ -136,7 +136,9 @@ async function check({ provider, account }: Session) {
   const [active] = await provider.send("eth_accounts", []);
   if (!active || getAddress(active) !== account) throw Error("ACCOUNT");
 }
-export type DeploymentQuote = ReturnType<typeof walletQuote>;
+export type DeploymentQuote = ReturnType<typeof walletQuote> & {
+  previousFee?: string;
+};
 
 export async function previewDeployment(
   session: Session,
@@ -185,9 +187,14 @@ export async function deploy(
   confirmed: Confirmed,
   signal: AbortSignal,
   ready: () => void,
-) {
+  reviewed: DeploymentQuote,
+): Promise<string | DeploymentQuote> {
   const quote = await previewDeployment(session, guided, signal);
-  if (!quote.funded) throw Error("FUNDS");
+  signal.throwIfAborted();
+  // Return to the review step before invoking the signer if the estimate rose.
+  if (!quote.funded || needsFeeReview(reviewed.fee, quote.fee)) {
+    return { ...quote, previousFee: reviewed.fee };
+  }
   const build = guided ? guidedData : data;
   const factory = new ContractFactory(
     build.abi,

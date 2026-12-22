@@ -7,7 +7,11 @@ export function session(signer) {
   return {
     encrypt: async ({ contractAddress, userAddress, values }) => {
       if (signer instanceof VoidSigner && window.probeSeal) {
-        return window.probeSeal(Number(values[0].value));
+        return window.probeSeal(Number(values[0].value), {
+          contractAddress,
+          userAddress,
+          signer: signer.address,
+        });
       }
       if (userAddress !== signer.address) throw Error("test account changed");
       await window.testPause?.("encrypt");

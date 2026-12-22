@@ -589,8 +589,13 @@ export function useSale(t: (en: string, zh: string) => string) {
             confirmedTx,
             controller.signal,
             ready,
+            quote,
           );
           if (current()) {
+            if (typeof a !== "string") {
+              setQuote(a);
+              return;
+            }
             setAddr(a);
             history.replaceState(null, "", location.pathname + "?sale=" + a);
           }

@@ -61,6 +61,7 @@ import "./round.css";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 import { DemoMath } from "./DemoMath";
+import { rehearsalQuery } from "./guidedUrl.mts";
 import "./demo.css";
 
 const ReadOnly = React.lazy(() => import("./ReadOnly"));
@@ -156,6 +157,27 @@ function App({
     window.addEventListener("hashchange", visitReport);
     return () => window.removeEventListener("hashchange", visitReport);
   }, [s.live, openLink]);
+  // Fragment-only links can navigate a tab that already has the app open.
+  // Keep an active round, recovery or wallet action in its current view.
+  useEffect(() => {
+    function followView() {
+      if (s.busy || s.addr || s.saved || s.tx || location.search) return;
+      const hash = location.hash.slice(1);
+      if (
+        hash === "" ||
+        hash === "simulation" ||
+        hash === "testnet" ||
+        hash === "verify" ||
+        hash === "verify-b" ||
+        hash === "compare" ||
+        hash === "trace"
+      ) {
+        if (hash !== page) goTop(hash || "simulation");
+      }
+    }
+    window.addEventListener("hashchange", followView);
+    return () => window.removeEventListener("hashchange", followView);
+  });
   function choose(mode: Page) {
     setPage(mode);
     s.toggle(mode === "testnet");
@@ -561,8 +583,19 @@ function App({
                             )
                           : t(
                               "Two bids are sealed. Take the last seat.",
-                              "前两笔认购金额保密，最后一席留给你。",
+                              "前两席金额保密，最后一席留给你。",
                             )}
+                      {!s.joined && (
+                        <a
+                          className="home-rehearsal"
+                          href={rehearsalQuery}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t("Rehearse without a wallet", "免钱包演练")}{" "}
+                          <ArrowUpRight />
+                        </a>
+                      )}
                     </p>
                   )}
                   <div className="stats">

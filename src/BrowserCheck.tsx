@@ -1,0 +1,242 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  CircleCheck,
+  Clock3,
+  Fingerprint,
+  RefreshCw,
+  X,
+  TriangleAlert,
+} from "lucide-react";
+import { testnet } from "./testnet.mts";
+import type { CheckStep, BrowserResult } from "./browserProbe";
+import "./browserCheck.css";
+
+type Translate = (en: string, zh: string) => string;
+type State =
+  | { status: "idle" | "cancelled" }
+  | { status: "running"; step: CheckStep }
+  | { status: "failed"; step: CheckStep; timeout: boolean }
+  | { status: "passed"; result: BrowserResult; seconds: number };
+
+function failure(step: CheckStep, timeout: boolean, t: Translate) {
+  if (timeout)
+    return t(
+      "The check timed out. Check your connection and retry. No transaction was sent.",
+      "自检超时，请检查网络后重试。没有发送交易。",
+    );
+  if (step === "network")
+    return t(
+      "Could not confirm BSC Testnet. Check your connection and retry.",
+      "未能确认 BSC 测试网连接，请检查网络后重试。",
+    );
+  if (step === "encrypt")
+    return t(
+      "No fresh proof was produced. Check that this browser can run WebAssembly and reach the Zama relayer, then retry.",
+      "未能生成新证明。请检查浏览器能否运行 WebAssembly 并连接 Zama 中继服务，再重试。",
+    );
+  return t(
+    "A proof was generated, but the testnet simulation did not pass. Retry before deploying.",
+    "已生成证明，测试网模拟未通过。建议重试后再部署。",
+  );
+}
+
+export default function BrowserCheck({
+  t,
+  disabled = false,
+}: {
+  t: Translate;
+  disabled?: boolean;
+}) {
+  const [state, set] = useState<State>({ status: "idle" });
+  const [seconds, clock] = useState(0);
+  const job = useRef<AbortController | null>(null);
+  const active = state.status === "running";
+  const passed = state.status === "passed";
+  const failed = state.status === "failed";
+  function cancel() {
+    job.current?.abort();
+    job.current = null;
+    set({ status: "cancelled" });
+  }
+  useEffect(
+    () => () => {
+      job.current?.abort();
+      job.current = null;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (disabled && job.current) cancel();
+  }, [disabled]);
+  async function start() {
+    if (disabled || job.current) return;
+    let step: CheckStep = "network";
+    const work = new AbortController();
+    job.current = work;
+    const started = performance.now();
+    const elapsed = () => Math.floor((performance.now() - started) / 1000);
+    clock(0);
+    set({ status: "running", step });
+    const interval = window.setInterval(() => clock(elapsed()), 1000);
+    const timeout = window.setTimeout(() => {
+      if (job.current !== work) return;
+      work.abort();
+      job.current = null;
+      set({ status: "failed", step, timeout: true });
+    }, 240000);
+    const stop = () => {
+      window.clearInterval(interval);
+      window.clearTimeout(timeout);
+    };
+    work.signal.addEventListener("abort", stop, { once: true });
+    try {
+      const { checkBrowser } = await import("./browserProbe");
+      work.signal.throwIfAborted();
+      const result = await checkBrowser(work.signal, (next) => {
+        if (work.signal.aborted) return;
+        step = next;
+        set({ status: "running", step });
+      });
+      if (!work.signal.aborted)
+        set({ status: "passed", result, seconds: elapsed() });
+    } catch {
+      if (!work.signal.aborted) set({ status: "failed", step, timeout: false });
+    } finally {
+      stop();
+      if (job.current === work) job.current = null;
+    }
+  }
+  const steps: [CheckStep, string][] = [
+    ["network", t("Testnet", "连接测试网")],
+    ["encrypt", t("Fresh proof", "生成新证明")],
+    ["simulate", t("Simulate claim", "模拟领取")],
+  ];
+  const at = passed
+    ? steps.length
+    : active || failed
+      ? steps.findIndex(([s]) => state.step === s)
+      : -1;
+  return (
+    <section className="browser-test" aria-labelledby="browser-title">
+      <div className="bt-body">
+        <div className="bt-title">
+          {passed ? (
+            <CircleCheck />
+          ) : failed ? (
+            <TriangleAlert />
+          ) : (
+            <Fingerprint />
+          )}
+          <h2 id="browser-title">
+            {passed
+              ? t("Browser encryption passed", "浏览器加密自检通过")
+              : t("Browser encryption check", "浏览器加密自检")}
+          </h2>
+          {!active && !passed && !failed && (
+            <span>{t("Optional", "可选")}</span>
+          )}
+        </div>
+        <div role="status" aria-live="polite">
+          {at >= 0 && (
+            <ol className="bt-steps">
+              {steps.map(([k, name], i) => (
+                <li
+                  key={k}
+                  className={
+                    i < at
+                      ? "bt-done"
+                      : i === at
+                        ? failed
+                          ? "bt-error"
+                          : "bt-now"
+                        : ""
+                  }
+                >
+                  {i < at ? (
+                    <Check />
+                  ) : i === at && active ? (
+                    <RefreshCw className="spin" />
+                  ) : i === at && failed ? (
+                    <X />
+                  ) : (
+                    <Clock3 />
+                  )}
+                  {name}
+                </li>
+              ))}
+            </ol>
+          )}
+          {failed ? (
+            <p className="bt-error">{failure(state.step, state.timeout, t)}</p>
+          ) : passed ? (
+            <div className="bt-result">
+              <p>
+                {t(
+                  "This browser generated a new proof for 1,800 credits. Settlement, claim and permission checks passed in simulation. Wallet decryption remains untested.",
+                  "本浏览器已为 1,800 积分生成新证明，结算、领取与权限模拟均通过。尚未测试钱包解密。",
+                )}
+              </p>
+              <a
+                href={testnet.explorer + "block/" + state.result.block}
+                target="_blank"
+                rel="noreferrer"
+              >
+                #{state.result.block}
+                <ArrowUpRight />
+              </a>
+              <span>
+                {state.seconds}
+                {t("s", " 秒")}
+              </span>
+              <details>
+                <summary>{t("Input hash", "输入哈希")}</summary>
+                <code>{state.result.inputHash}</code>
+              </details>
+            </div>
+          ) : active ? (
+            <p>
+              {t(
+                "Keep this tab open. The first proof can take a few minutes.",
+                "请保持页面打开，首次生成证明可能需要几分钟。",
+              )}
+            </p>
+          ) : (
+            <p>
+              {state.status === "cancelled" &&
+                t("Check stopped. ", "已停止自检。")}
+              {t(
+                "Encrypt a public 1,800-credit sample with Zama and simulate it on BSC Testnet. No wallet or gas needed.",
+                "用 Zama 重新加密 1,800 积分公开样例，在 BSC 测试网模拟执行。无需钱包，不消耗测试币。",
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={active ? cancel : start}
+        disabled={disabled}
+        className="bt-action"
+      >
+        {active ? (
+          <>
+            <X />
+            {t("Cancel", "取消")}
+            <span aria-hidden="true">{seconds}s</span>
+          </>
+        ) : passed ? (
+          <>
+            <RefreshCw />
+            {t("Run again", "再测一次")}
+          </>
+        ) : failed ? (
+          t("Retry check", "重试自检")
+        ) : (
+          t("Test this browser", "开始自检")
+        )}
+      </button>
+    </section>
+  );
+}

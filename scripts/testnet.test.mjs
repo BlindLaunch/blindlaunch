@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { estimateWithoutWallet, walletQuote } from "../src/deployment.mts";
+import {
+  estimateWithoutWallet,
+  walletQuote,
+  needsFeeReview,
+} from "../src/deployment.mts";
+import { simulateGuided } from "../src/guidedCall.mts";
 import guided from "../src/guidedBuild.mts";
 import standard from "../src/saleBuild.mts";
 import { ensureTestnet } from "../src/testnet.mts";
@@ -399,6 +404,33 @@ test("mismatched code stops the estimate, and cancellation never retries on anot
     name: "AbortError",
   });
   assert.equal(new Set(requests.map((r) => r.url)).size, 1);
+});
+test("fee increases as small as one wei require review, even for large decimal prices", () => {
+  assert.equal(needsFeeReview("0.001", "0.001000000000000001"), true);
+  assert.equal(needsFeeReview("10.000000000000000001", "10.0"), false);
+  assert.equal(needsFeeReview("0.0010", "0.001"), false);
+});
+test("malformed proofs never reach the BSC simulation", async (t) => {
+  const requests = node(t);
+  for (const patch of [
+    { proof: "0x" },
+    { proof: "0xabc" },
+    { handle: "0x00" },
+    { proof: "not-hex" },
+  ]) {
+    await assert.rejects(
+      simulateGuided({ ...samples[0], ...patch }, new AbortController().signal),
+      /PROOF/,
+    );
+  }
+  await assert.rejects(
+    simulateGuided(
+      { ...samples[0], inputHash: hash },
+      new AbortController().signal,
+    ),
+    /SAMPLE/,
+  );
+  assert.equal(requests.length, 0);
 });
 test("wallet preflight computes the exact gap even at one wei and rejects invalid RPC results", () => {
   const code = guided.deployedBytecode;

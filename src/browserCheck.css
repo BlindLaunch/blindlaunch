@@ -1,0 +1,128 @@
+.browser-test {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 25px;
+  padding: 17px 23px;
+  background: linear-gradient(112deg, #102420 0%, #10181e 61%);
+  border: 1px solid #24423f;
+  border-radius: 16px;
+}
+.browser-test + .setup-grid {
+  margin-top: 16px;
+}
+.bt-title,
+.bt-steps,
+.bt-result,
+.bt-steps li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.bt-title {
+  color: var(--mint);
+}
+.bt-title h2 {
+  color: var(--ink);
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.bt-title span {
+  color: #abbdc6;
+  font-size: 12px;
+}
+.browser-test .bt-body {
+  min-width: 0;
+}
+.browser-test p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 5px;
+  color: #b7c9d6;
+}
+.bt-action {
+  min-height: 40px;
+  flex: none;
+  padding: 7px 17px;
+  color: var(--mint);
+  border: 1px solid #326858;
+  border-radius: 10px;
+  background: #15312b;
+  font-size: 13px;
+}
+.bt-action:hover:not(:disabled) {
+  background: #204a3f;
+}
+.bt-action span {
+  font: 600 12px var(--number);
+  font-variant-numeric: tabular-nums;
+}
+.bt-steps {
+  list-style: none;
+  color: #9fb2c3;
+  font-size: 12px;
+  padding: 0;
+  margin: 12px 0 6px;
+  column-gap: 18px;
+}
+.bt-steps li {
+  gap: 5px;
+}
+.bt-steps svg,
+.bt-result svg {
+  width: 14px;
+  height: 14px;
+}
+.bt-done,
+.bt-result a {
+  color: var(--mint);
+}
+.bt-now {
+  color: #e6dfff;
+}
+.browser-test .bt-error {
+  color: #ffbcac;
+}
+.bt-result {
+  font-size: 12px;
+  color: #becadc;
+}
+.bt-result a {
+  gap: 3px;
+}
+.bt-result p {
+  flex-basis: 100%;
+}
+.bt-result details[open] {
+  flex-basis: 100%;
+}
+.bt-result summary {
+  cursor: pointer;
+}
+.bt-result code {
+  overflow-wrap: anywhere;
+  display: block;
+  margin-top: 6px;
+}
+@media (max-width: 800px) {
+  .browser-test {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+  }
+  .browser-test p {
+    font-size: 12px;
+  }
+  .bt-steps {
+    gap: 7px 12px;
+  }
+  .bt-title h2 {
+    font-size: 15px;
+  }
+  .bt-title {
+    gap: 6px;
+  }
+}

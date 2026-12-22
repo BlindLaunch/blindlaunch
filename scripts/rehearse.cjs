@@ -161,6 +161,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
             return network.provider.send(method, [state.earlierBlock, false]);
         }
         if (method === "eth_getBalance" && state.lowBalance) return "0x1";
+        if (method === "eth_gasPrice" && state.price) return state.price;
         if (method === "eth_call" && !params[0]?.to && state.wrongCode)
           return "0x01";
         if (method === "eth_sendTransaction") {
@@ -2583,6 +2584,151 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     });
     return log;
   }
+  it("follows a testnet fragment in the same tab without connecting or losing the local bid", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    const link = page.locator(".home-rehearsal");
+    assert.equal(await link.getAttribute("href"), "?view=rehearsal");
+    assert.equal(await link.getAttribute("target"), "_blank");
+    const amount = page.locator(".amount input");
+    await amount.fill("1777");
+    await page.evaluate(() => (location.hash = "#testnet"));
+    await page.locator(".bt-action").waitFor();
+    await page.goBack();
+    await link.waitFor();
+    assert.equal(await amount.inputValue(), "1777");
+    assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
+  });
+  it("uses a fresh disposable bidder for each browser check, even with an injected wallet", async () => {
+    const c = await client(0, origin + "/#testnet", true, "okx");
+    const { page } = c;
+    const proofs = [],
+      txs = [];
+    const log = await sampleNode(page, (method, params) => {
+      if (method === "eth_call") txs.push(params[0]);
+    });
+    await page.exposeFunction("probeSeal", (value, scope) => {
+      proofs.push({ value, scope });
+      return {
+        encryptedValues: ["0x" + "12".repeat(32)],
+        inputProof: "0x9876",
+      };
+    });
+    const button = page.locator(".bt-action");
+    await button.waitFor();
+    await page.locator(".split-choices button").first().click();
+    assert.equal(log.length + proofs.length, 0);
+    for (const index of [0, 1]) {
+      await button.click();
+      await page.locator(".bt-result").waitFor();
+      assert.equal(proofs.length, index + 1);
+      assert.equal(txs.length, index + 1);
+      const { from, data } = txs[index];
+      const bidder = ethers.getCreateAddress({ from, nonce: 0 });
+      const sale = ethers.getCreateAddress({ from: bidder, nonce: 1 });
+      assert.deepEqual(proofs[index], {
+        value: 1800,
+        scope: { contractAddress: sale, userAddress: bidder, signer: bidder },
+      });
+      assert.ok(data.includes("12".repeat(32)));
+      assert.equal(
+        await page.locator(".bt-result code").textContent(),
+        ethers.keccak256(ethers.concat([from, data])),
+      );
+      assert.equal(await page.locator(".bt-done").count(), 3);
+      assert.equal(
+        await page.locator(".bt-result a").getAttribute("href"),
+        "https://testnet.bscscan.com/block/66",
+      );
+    }
+    assert.notEqual(txs[0].from, txs[1].from);
+    assert.equal(c.requests + c.writes + c.seals + c.decryptions, 0);
+    assert.equal(
+      await page.locator(".deploy-quote,.guided-result,.tx-list").count(),
+      0,
+    );
+    assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+  });
+  it("clears proof and simulation failures on retry, without treating a browser test as a report", async () => {
+    const c = await client(0, origin + "/?view=rehearsal", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 740 });
+    let mode = "network";
+    const log = await sampleNode(page, (method) => {
+      if (method === "eth_chainId" && mode === "network")
+        return { result: "0x38" };
+      if (method === "eth_call" && mode === "runtime")
+        return { result: "0x01" };
+    });
+    await page.exposeFunction("probeSeal", () => ({
+      encryptedValues: ["0x" + "23".repeat(32)],
+      inputProof: mode === "proof" ? "0xabc" : "0x1234",
+    }));
+    const run = page.locator(".bt-action");
+    for (mode of ["network", "proof", "runtime", "ok"]) {
+      await run.click();
+      if (mode === "ok") break;
+      const failed = page.locator(".bt-body p.bt-error");
+      await failed.waitFor();
+      assert.match(
+        await failed.innerText(),
+        mode === "network"
+          ? /confirm BSC/
+          : mode === "proof"
+            ? /No fresh proof/
+            : /simulation did not pass/,
+      );
+      if (mode !== "runtime")
+        assert.equal(log.filter(([m]) => m === "eth_call").length, 0);
+      assert.equal(await page.locator(".bt-result").count(), 0);
+    }
+    await page.locator(".bt-result").waitFor();
+    await page.locator(".bt-result summary").click();
+    assert.equal(await page.locator(".gr-ok,.gr-share,.bt-error").count(), 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+  it("drops a delayed encryption result after cancellation or leaving setup", async () => {
+    const c = await client(0, origin + "/#testnet", true, "okx");
+    const { page } = c;
+    let started = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const log = await sampleNode(page);
+    await page.exposeFunction("probeSeal", async () => {
+      started.resolve();
+      await gate.promise;
+      return {
+        encryptedValues: ["0x" + "32".repeat(32)],
+        inputProof: "0x1234",
+      };
+    });
+    const run = page.locator(".bt-action");
+    await run.click();
+    await started.promise;
+    await run.click();
+    await page
+      .locator(".browser-test")
+      .filter({ hasText: "Check stopped" })
+      .waitFor();
+    started = Promise.withResolvers();
+    await run.click();
+    await started.promise;
+    await page.evaluate(() => (location.hash = "#simulation"));
+    await page.locator(".home-rehearsal").waitFor();
+    gate.resolve();
+    await page.evaluate(() => (location.hash = "#testnet"));
+    await run.waitFor();
+    assert.equal(await page.locator(".bt-result,.bt-steps").count(), 0);
+    assert.deepEqual(
+      log.map(([m]) => m),
+      ["eth_chainId", "eth_chainId"],
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
   it("opens a saved rehearsal on a phone, checks the same block and shares only references", async () => {
     const { guidedLink } = await import("../src/guidedUrl.mts");
     const c = await client(0, origin + "/?view=rehearsal", true, "okx");
@@ -3414,6 +3560,27 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       .waitFor();
     assert.equal(await panel.count(), 0);
     assert.equal(c.writes, 0);
+  });
+  it("pauses if deployment costs rise and requires a new explicit action before the signer", async () => {
+    const c = await client(0);
+    const { page } = c;
+    c.price = "0x5f5e100";
+    await click(c, "Check setup");
+    await page.locator(".deploy-quote").waitFor();
+    const oldFee = await page
+      .locator(".deploy-quote > span b")
+      .nth(1)
+      .innerText();
+    c.price = "0xbebc200";
+    await click(c, "Deploy guided round");
+    const notice = page.locator(".fee-increase");
+    await notice.waitFor();
+    assert.ok((await notice.innerText()).includes(oldFee));
+    assert.equal(c.writes, 0);
+    assert.equal(await page.locator(".tx-list").count(), 0);
+    await click(c, "Deploy guided round");
+    await page.locator(".tx-list").waitFor();
+    assert.equal(c.writes, 1);
   });
   it("checks funding and runtime again just before a deployment request", async () => {
     const c = await client(0);

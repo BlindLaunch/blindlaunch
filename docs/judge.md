@@ -12,6 +12,10 @@ For a quick walkthrough, choose **Instant receipt** on the home page. With the d
 6. **Verify FHE.** Select A or B, replay it and expand the access table. Save the log. **Open log locally** checks its inputs without contacting a node. Select **Replay imported log** to repeat the execution. Generating new proofs with **Encrypt A again** or **Encrypt B again** can take several minutes.
 7. **Simulation → How it works.** Drag the three bids or try **Rounding**. Start the local simulation to check the third receipt.
 
+### Try a new input
+
+On [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), select **Test this browser**. The page encrypts a fixed public example of 1,800 credits and requests a new proof from the Zama test relayer. Watch the connection, proof and claim steps. After a successful simulation, expand **Input hash**. Run it again to see a different input. This optional check can take a few minutes. It uses no wallet and sends no transaction.
+
 ## Evidence and limits
 
 | Question | What to inspect |

@@ -1,7 +1,7 @@
-import { AbiCoder, concat, getAddress, keccak256 } from "ethers";
-import probe from "../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json" with { type: "json" };
+import { keccak256 } from "ethers";
+import { simulateGuided, probeRuntimeHash } from "./guidedCall.mts";
 import samples from "../fixtures/guided.json" with { type: "json" };
-import { atBlock, type BlockPin } from "./replay.mts";
+import type { BlockPin } from "./replay.mts";
 import guided from "./guidedBuild.mts";
 
 export type GuidedReport = ReturnType<typeof describeRun>;
@@ -39,7 +39,7 @@ function describeRun(ref: GuidedReference) {
     blockHash,
     sampleBid,
     inputHash,
-    probeRuntimeHash: keccak256(probe.deployedBytecode),
+    probeRuntimeHash,
     saleRuntimeHash: keccak256(guided.deployedBytecode),
     checkedAccess: {
       fields: ["bid", "allocation", "refund", "credits"],
@@ -114,29 +114,6 @@ export async function rehearseGuided(
     throw Error("REFERENCE");
   const sample = samples.find((s) => s.bid === bid);
   if (!sample) throw Error("SAMPLE");
-  const { handle, proof } = sample;
-  const from = getAddress(sample.from);
-  const args = AbiCoder.defaultAbiCoder().encode(
-    ["bytes32", "bytes"],
-    [handle, proof],
-  );
-  const data = concat([probe.bytecode, args]);
-  const inputHash = keccak256(concat([from, data]));
-  if (inputHash !== sample.inputHash) throw Error("SAMPLE");
-  return atBlock(
-    signal,
-    async (reader) => {
-      const output = await reader.call({ from, data, value: "0x0" });
-      if (output !== probe.deployedBytecode) throw Error("RUNTIME");
-      return describeRun({
-        sampleBid: bid,
-        block: reader.block,
-        blockHash: reader.blockHash,
-        inputHash,
-      });
-    },
-    undefined,
-    true,
-    reference,
-  );
+  const run = await simulateGuided(sample, signal, reference);
+  return describeRun({ sampleBid: bid, ...run });
 }

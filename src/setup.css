@@ -202,6 +202,15 @@
   font-family: inherit;
   letter-spacing: 0;
 }
+.setup-panel .fee-increase {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #4f4735;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffd68c;
+  overflow-wrap: anywhere;
+}
 .setup-panel .deploy-quote em {
   line-height: 1.55;
 }

@@ -28,6 +28,7 @@ import { allocate, examples } from "./allocation.mts";
 import Orbit from "./Orbit";
 import PublicRoundPanel from "./PublicRoundPanel";
 import GuidedCheck from "./GuidedCheck";
+import BrowserCheck from "./BrowserCheck";
 import { reviewQuery } from "./journalUrl.mts";
 
 type Sale = ReturnType<typeof useSale>;
@@ -508,6 +509,7 @@ export default function TestnetSetup({
   ];
   return (
     <>
+      {!s.tx && <BrowserCheck t={t} disabled={!!busy} />}
       <div className="setup-grid">
         <section className="panel bid setup-panel">
           <div className="title">
@@ -624,6 +626,16 @@ export default function TestnetSetup({
                 {t("Est. deployment fee", "预计部署费用")}
                 <b>{q.fee} tBNB</b>
               </span>
+              {q.previousFee && q.funded && (
+                <div role="alert" className="fee-increase">
+                  {t("The estimate rose from ", "原估算为 ")}
+                  {q.previousFee} tBNB
+                  {t(
+                    ". No transaction sent. Review the new fee before continuing.",
+                    "，费用已上调。尚未发起交易，请核对新费用后再继续。",
+                  )}
+                </div>
+              )}
               {low && (
                 <span className="fee-gap">
                   {t("Est. shortfall", "预计还差")}
@@ -633,7 +645,9 @@ export default function TestnetSetup({
               {low && (
                 <em>
                   {t(
-                    "Insufficient test BNB. Copy your address, get tBNB below, then check again.",
+                    q.previousFee
+                      ? "You need test BNB for gas. Get tBNB below, then check again."
+                      : "Insufficient test BNB. Copy your address, get tBNB below, then check again.",
                     "测试币不足。复制上方地址，在下方领取 tBNB 后重新预检。",
                   )}
                 </em>

@@ -1,15 +1,16 @@
-import type { JsonRpcSigner } from "ethers";
+import { isHexString, type JsonRpcSigner, type VoidSigner } from "ethers";
 import { reconcileReceipt } from "./receipt.mts";
 import { session } from "./sdk";
 import type { ReceiptRead } from "./receiptRead";
 import type { Receipt } from "./model";
 type Hex = `0x${string}`;
 export async function seal(
-  signer: JsonRpcSigner,
+  signer: JsonRpcSigner | VoidSigner,
   address: string,
   qty: number,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const sdk = session(signer);
   try {
     const { encryptedValues, inputProof } = await sdk.encrypt(
@@ -22,8 +23,8 @@ export async function seal(
     );
     signal.throwIfAborted();
     if (
-      !/^0x[0-9a-f]{64}$/i.test(encryptedValues[0]) ||
-      !inputProof ||
+      !isHexString(encryptedValues[0], 32) ||
+      !isHexString(inputProof, true) ||
       inputProof === "0x"
     )
       throw Error("PROOF");
