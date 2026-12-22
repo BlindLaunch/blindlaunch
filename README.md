@@ -23,9 +23,16 @@ On [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), select **Test t
 
 Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet) in a fresh tab and leave **One wallet** selected. On a phone, tap **Rehearse without a wallet** to jump to the preview. Choose 900, 1,800 or 3,000 credits. The preview calculates the fill and refund locally. Select **Rehearse on testnet** to replay the corresponding encrypted example. Expand **Claim and permissions verified** to see which roles have access to all four fields.
 
-For a direct [wallet-free rehearsal](https://blindlaunch-zama-9b67.vercel.app/?view=rehearsal), select **Run on BSC Testnet**. Check the four rows of receipt permissions, then save the JSON or copy the replay link. The input hash for the middle example matches `npm run replay:guided -- 1800`. The example amount is a label. The simulation leaves receipts encrypted and cannot confirm the local preview amounts.
+In the [wallet-free rehearsal](https://blindlaunch-zama-9b67.vercel.app/?view=rehearsal), choose 900, 1,800 or 3,000 credits. Both paths check receipt access for the same four fields. The fill and refund are local estimates. Neither simulation decrypts a receipt.
 
-Use **Open report** with a saved file such as [the 1,800-credit example](docs/guided-report.json). Opening a link or file selects a bundled sample and a block without calling a node. **Replay original block** checks the block number and hash, runs the built-in input there and rechecks that block. If the nodes have dropped its state, **Run at latest block** starts a separate simulation. The new report has its own block and does not establish what happened at the saved block. These read-only reports contain no public transactions.
+- **Run built-in sample** uses a saved proof. Save the report or copy a replay link. The input hash for the middle example matches `npm run replay:guided -- 1800`.
+- **Encrypt … in this browser** creates a new Zama input proof for the selected public example. Select **Save replay file**, then **Open report** on another device. The optional **Test this browser** check on Testnet exports the same format for its fixed 1,800-credit example.
+
+For a built-in example, use **Open report** with [the 1,800-credit report](docs/guided-report.json) or open a replay link. The app selects the matching local sample and block without contacting a node. For either file format, **Replay original block** checks the block number and hash, runs the same input there and rechecks the block. If the nodes have dropped its state, **Run at latest block** starts a separate simulation. The new report has its own block and does not establish what happened at the saved block. These read-only reports contain no public transactions.
+
+Browser replay files contain a disposable caller label, ciphertext handle, input proof, code and input hashes, chain ID and block reference. They omit the amount, wallet information and any verdict. Opening the file checks the format, code identity and input hash locally. Only a replay sends the encrypted input to a public node using the local probe. Files cannot specify an endpoint, target or executable code. The checks do not authenticate the file's author. Share only files from public examples.
+
+Run `npm run replay:guided -- --file path/to/report.json` for the original block of either format. Add `--latest` to explicitly run a separate simulation with the same input at a recent block.
 
 ### Walkthrough by feature
 
@@ -134,5 +141,6 @@ For production, add an eligibility policy, a larger bounded allocation design, i
 - `contracts/BlindLaunch.sol` holds the one-round state machine. `test/sale.js` exercises the actual sale using the FHEVM Hardhat mock.
 - `@fhevm/solidity` 0.11.1 is the FHE operation library compatible with the local Hardhat plugin. The npm alias `@fhevm/bsc` pins the official 0.14.9 package for its BSC configuration. The browser uses `@zama-fhe/sdk` 3.9.2. The legacy relayer package is a peer of the mock plugin only.
 - `src/chain.ts` handles wallet and contract checks. `src/zama.ts` handles the encrypted input and the user permit. `src/allocation.mts` is the plaintext reference. Tests cover all 3,000 third bids with fixed peers and 12,167 ordered triples near rounding boundaries. `src/useSale.ts` separates their state.
+- `docs/submission.md` contains a draft submission and public thread. `docs/guide-zh.md` is the Chinese handoff.
 
 See the [competition brief](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), [Zama Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain) and [SDK chain configuration](https://docs.zama.org/protocol/sdk/guides/configuration).

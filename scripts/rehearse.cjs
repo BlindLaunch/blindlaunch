@@ -2637,8 +2637,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       );
       assert.equal(await page.locator(".bt-done").count(), 3);
       assert.equal(
-        await page.locator(".bt-result a").getAttribute("href"),
+        await page.locator(".bt-result > a[target]").getAttribute("href"),
         "https://testnet.bscscan.com/block/66",
+      );
+      assert.equal(
+        await page.locator(".bt-result small a").getAttribute("href"),
+        "?view=rehearsal",
       );
     }
     assert.notEqual(txs[0].from, txs[1].from);
@@ -2649,7 +2653,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   });
-  it("clears proof and simulation failures on retry, without treating a browser test as a report", async () => {
+  it("clears fresh proof errors on retry and separates file results from built-in share links", async () => {
     const c = await client(0, origin + "/?view=rehearsal", true, "okx");
     const { page } = c;
     await page.setViewportSize({ width: 320, height: 740 });
@@ -2664,11 +2668,11 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       encryptedValues: ["0x" + "23".repeat(32)],
       inputProof: mode === "proof" ? "0xabc" : "0x1234",
     }));
-    const run = page.locator(".bt-action");
+    const run = page.locator(".gr-encrypt");
     for (mode of ["network", "proof", "runtime", "ok"]) {
       await run.click();
       if (mode === "ok") break;
-      const failed = page.locator(".bt-body p.bt-error");
+      const failed = page.locator(".gr-try [role=alert]");
       await failed.waitFor();
       assert.match(
         await failed.innerText(),
@@ -2680,17 +2684,135 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       );
       if (mode !== "runtime")
         assert.equal(log.filter(([m]) => m === "eth_call").length, 0);
-      assert.equal(await page.locator(".bt-result").count(), 0);
+      assert.equal(
+        await page.locator(".gr-ok,.gr-granted,.bt-download").count(),
+        0,
+      );
     }
-    await page.locator(".bt-result").waitFor();
-    await page.locator(".bt-result summary").click();
-    assert.equal(await page.locator(".gr-ok,.gr-share,.bt-error").count(), 0);
+    await page.locator(".gr-file").waitFor();
+    await page.locator(".gr-file summary").click();
+    assert.equal(
+      await page.locator(".gr-share,.bt-error,.gr-try [role=alert]").count(),
+      0,
+    );
+    assert.equal(await page.locator(".gr-granted").count(), 8);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
     assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+  it("encrypts each selected preset and replays its file without a wallet, plaintext amount or URL payload", async () => {
+    const c = await client(0, origin + "/?view=rehearsal", true, "okx");
+    const { page } = c;
+    const values = [],
+      calls = [];
+    const log = await sampleNode(page, (method, params) => {
+      if (method === "eth_call") calls.push(params[0]);
+    });
+    await page.exposeFunction("probeSeal", (value) => {
+      values.push(value);
+      return {
+        encryptedValues: ["0x" + "32".repeat(32)],
+        inputProof: "0x1234",
+      };
+    });
+    for (const [idx, value] of [900, 1800, 3000].entries()) {
+      await page.locator(".gr-options button").nth(idx).click();
+      assert.equal(
+        await page.locator(".gr-ok,.gr-granted,.bt-download").count(),
+        0,
+      );
+      await page.locator(".gr-encrypt").click();
+      await page.locator(".gr-file").waitFor();
+      assert.equal(values.at(-1), value);
+      assert.equal(await page.locator(".gr-private").count(), 8);
+      assert.equal(await page.locator(".gr-granted").count(), 8);
+      assert.equal(await page.locator(".gr-share").count(), 0);
+    }
+    const saved = JSON.parse(
+      decodeURIComponent(
+        (await page.locator(".bt-download").getAttribute("href")).split(",")[1],
+      ),
+    );
+    await page.locator(".gr-options button").last().click();
+    assert.equal(await page.locator(".gr-granted").count(), 8);
+    assert.equal(
+      saved.inputHash,
+      ethers.keccak256(ethers.concat([calls[2].from, calls[2].data])),
+    );
+    const picker = page.locator(".gr-try input[type=file]");
+    log.length = 0;
+    await picker.setInputFiles(guidedFile(saved));
+    await page.locator(".gr-import").waitFor();
+    assert.equal(
+      await page
+        .locator(
+          ".gr-ok,.gr-calc,.gr-granted,.gr-share,.gr-encrypt,.bt-download",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(page.url(), origin + "/?view=rehearsal");
+    assert.equal(
+      await page.locator(".gr-import code").textContent(),
+      saved.inputHash,
+    );
+    assert.equal(log.length, 0);
+    await page.locator(".gr-try .primary").click();
+    assert.match(
+      await page.locator(".gr-ok").innerText(),
+      /Original block matched/,
+    );
+    assert.deepEqual(calls[3], calls[2]);
+    assert.deepEqual(
+      log.slice(1).map((item) => item[1]),
+      ["0x42", "0x42", "0x42"],
+    );
+    assert.equal(await page.locator(".gr-share,.gr-calc").count(), 0);
+    assert.deepEqual(values, [900, 1800, 3000]);
+    log.length = 0;
+    await picker.setInputFiles(guidedFile({ ...saved, proof: "0xabcd" }));
+    await page.locator(".gr-try [role=alert]").waitFor();
+    assert.equal(
+      await page.locator(".gr-ok,.gr-granted,.gr-pin,.bt-download").count(),
+      0,
+    );
+    assert.equal(log.length, 0);
+    assert.equal(c.requests + c.writes + c.seals + c.decryptions, 0);
+  });
+  it("drops a late browser proof when another preset is selected and preserves the fast run", async () => {
+    const c = await client(0, origin + "/?view=rehearsal", true, "okx");
+    const { page } = c;
+    const gate = Promise.withResolvers(),
+      started = Promise.withResolvers();
+    const log = await sampleNode(page);
+    await page.exposeFunction("probeSeal", async () => {
+      started.resolve();
+      await gate.promise;
+      return {
+        encryptedValues: ["0x" + "32".repeat(32)],
+        inputProof: "0x1234",
+      };
+    });
+    await page.locator(".gr-encrypt").click();
+    await started.promise;
+    await page.locator(".gr-options button").first().click();
+    await page.locator(".gr-try .primary").click();
+    await page.locator(".gr-share").waitFor();
+    gate.resolve();
+    await page.locator(".gr-share button").click();
+    assert.match(
+      await page.locator(".gr-share input").inputValue(),
+      /#sample1\/97\/900\//,
+    );
+    assert.equal(log.filter(([m]) => m === "eth_call").length, 1);
+    assert.equal(
+      await page.locator(".gr-file,.gr-progress,.bt-download").count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.seals + c.decryptions, 0);
   });
   it("drops a delayed encryption result after cancellation or leaving setup", async () => {
     const c = await client(0, origin + "/#testnet", true, "okx");

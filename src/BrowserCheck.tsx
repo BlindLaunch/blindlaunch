@@ -4,12 +4,14 @@ import {
   Check,
   CircleCheck,
   Clock3,
+  Download,
   Fingerprint,
   RefreshCw,
   X,
   TriangleAlert,
 } from "lucide-react";
 import { testnet } from "./testnet.mts";
+import { rehearsalQuery } from "./guidedUrl.mts";
 import type { CheckStep, BrowserResult } from "./browserProbe";
 import "./browserCheck.css";
 
@@ -20,7 +22,11 @@ type State =
   | { status: "failed"; step: CheckStep; timeout: boolean }
   | { status: "passed"; result: BrowserResult; seconds: number };
 
-function failure(step: CheckStep, timeout: boolean, t: Translate) {
+export function browserFailure(
+  step: CheckStep,
+  timeout: boolean,
+  t: Translate,
+) {
   if (timeout)
     return t(
       "The check timed out. Check your connection and retry. No transaction was sent.",
@@ -37,8 +43,77 @@ function failure(step: CheckStep, timeout: boolean, t: Translate) {
       "未能生成新证明。请检查浏览器能否运行 WebAssembly 并连接 Zama 中继服务，再重试。",
     );
   return t(
-    "A proof was generated, but the testnet simulation did not pass. Retry before deploying.",
-    "已生成证明，测试网模拟未通过。建议重试后再部署。",
+    "A proof was generated, but the testnet simulation did not pass. Please retry.",
+    "已生成证明，但测试网模拟未通过，请重试。",
+  );
+}
+
+export function SaveBrowserReport({
+  report,
+  t,
+}: {
+  report: BrowserResult;
+  t: Translate;
+}) {
+  return (
+    <a
+      className="bt-download"
+      download={`BlindLaunch-browser-${report.block}-${report.inputHash.slice(2, 10)}.json`}
+      href={
+        "data:application/json;charset=utf-8," +
+        encodeURIComponent(JSON.stringify(report, null, 2))
+      }
+    >
+      <Download /> {t("Save replay file", "保存复验文件")}
+    </a>
+  );
+}
+
+export function BrowserSteps({
+  step,
+  failed = false,
+  t,
+}: {
+  step?: CheckStep;
+  failed?: boolean;
+  t: Translate;
+}) {
+  const steps: [CheckStep, string][] = [
+    ["network", t("Testnet", "连接测试网")],
+    ["encrypt", t("Fresh proof", "生成新证明")],
+    ["simulate", t("Simulate claim", "模拟领取")],
+  ];
+  const at = step ? steps.findIndex(([s]) => step === s) : steps.length;
+  return (
+    <ol className="bt-steps">
+      {steps.map(([k, name], i) => (
+        <li
+          key={k}
+          className={
+            i < at
+              ? "bt-done"
+              : i === at
+                ? failed
+                  ? "bt-error"
+                  : "bt-now"
+                : ""
+          }
+        >
+          {i < at ? (
+            <Check />
+          ) : i === at ? (
+            failed ? (
+              <X />
+            ) : (
+              <RefreshCw className="spin" />
+            )
+          ) : (
+            <Clock3 />
+          )}
+          {name}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -108,16 +183,6 @@ export default function BrowserCheck({
       if (job.current === work) job.current = null;
     }
   }
-  const steps: [CheckStep, string][] = [
-    ["network", t("Testnet", "连接测试网")],
-    ["encrypt", t("Fresh proof", "生成新证明")],
-    ["simulate", t("Simulate claim", "模拟领取")],
-  ];
-  const at = passed
-    ? steps.length
-    : active || failed
-      ? steps.findIndex(([s]) => state.step === s)
-      : -1;
   return (
     <section className="browser-test" aria-labelledby="browser-title">
       <div className="bt-body">
@@ -139,37 +204,17 @@ export default function BrowserCheck({
           )}
         </div>
         <div role="status" aria-live="polite">
-          {at >= 0 && (
-            <ol className="bt-steps">
-              {steps.map(([k, name], i) => (
-                <li
-                  key={k}
-                  className={
-                    i < at
-                      ? "bt-done"
-                      : i === at
-                        ? failed
-                          ? "bt-error"
-                          : "bt-now"
-                        : ""
-                  }
-                >
-                  {i < at ? (
-                    <Check />
-                  ) : i === at && active ? (
-                    <RefreshCw className="spin" />
-                  ) : i === at && failed ? (
-                    <X />
-                  ) : (
-                    <Clock3 />
-                  )}
-                  {name}
-                </li>
-              ))}
-            </ol>
+          {(active || failed || passed) && (
+            <BrowserSteps
+              t={t}
+              step={active || failed ? state.step : undefined}
+              failed={failed}
+            />
           )}
           {failed ? (
-            <p className="bt-error">{failure(state.step, state.timeout, t)}</p>
+            <p className="bt-error">
+              {browserFailure(state.step, state.timeout, t)}
+            </p>
           ) : passed ? (
             <div className="bt-result">
               <p>
@@ -190,10 +235,21 @@ export default function BrowserCheck({
                 {state.seconds}
                 {t("s", " 秒")}
               </span>
+              <SaveBrowserReport report={state.result} t={t} />
               <details>
                 <summary>{t("Input hash", "输入哈希")}</summary>
                 <code>{state.result.inputHash}</code>
               </details>
+              <small>
+                <a href={rehearsalQuery} target="_blank" rel="noreferrer">
+                  {t("Open the rehearsal page", "打开免钱包演练页")}{" "}
+                  <ArrowUpRight />
+                </a>{" "}
+                {t(
+                  "and choose Open report to replay the saved file.",
+                  "选择「打开报告」，即可复验保存的文件。",
+                )}
+              </small>
             </div>
           ) : active ? (
             <p>

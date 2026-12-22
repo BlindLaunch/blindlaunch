@@ -164,12 +164,14 @@ export default function TransactionReview({
       job.signal.throwIfAborted();
       if (
         texts.length === 1 &&
-        JSON.parse(texts[0])?.schema === "blindlaunch-guided-v1"
+        ["blindlaunch-guided-v1", "blindlaunch-browser-v1"].includes(
+          JSON.parse(texts[0])?.schema,
+        )
       ) {
-        const { readGuidedReport } = await import("./guidedReplay.mts");
-        const ref = readGuidedReport(texts[0]);
+        const { readRehearsal } = await import("./guidedReplay.mts");
+        const ref = readRehearsal(texts[0]);
         job.signal.throwIfAborted();
-        setSample(guidedLink(ref));
+        setSample("sampleBid" in ref ? guidedLink(ref) : rehearsalQuery);
         fail("GUIDED");
         return;
       }
@@ -258,7 +260,9 @@ export default function TransactionReview({
         <>
           {t("This file contains a simulation. ", "这份文件记录的是只读演练。")}
           <a href={sample} target="_blank" rel="noreferrer">
-            {t("Replay it at its original block", "打开原区块复验")}{" "}
+            {sample === rehearsalQuery
+              ? t("Open this file in Rehearsal", "请在演练页重新打开文件")
+              : t("Replay it at its original block", "打开原区块复验")}{" "}
             <ArrowUpRight />
           </a>
         </>

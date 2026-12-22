@@ -1,5 +1,10 @@
 import { keccak256 } from "ethers";
-import { simulateGuided, probeRuntimeHash } from "./guidedCall.mts";
+import {
+  encodeGuided,
+  simulateGuided,
+  probeRuntimeHash,
+  type GuidedInput,
+} from "./guidedCall.mts";
 import samples from "../fixtures/guided.json" with { type: "json" };
 import type { BlockPin } from "./replay.mts";
 import guided from "./guidedBuild.mts";
@@ -10,17 +15,19 @@ export type GuidedReference = BlockPin & {
   inputHash: string;
 };
 
+function validBlock(ref: BlockPin) {
+  return (
+    Number.isSafeInteger(ref.block) &&
+    ref.block > 0 &&
+    typeof ref.blockHash === "string" &&
+    /^0x[0-9a-fA-F]{64}$/.test(ref.blockHash) &&
+    !/^0x0+$/.test(ref.blockHash)
+  );
+}
+
 function checkedReference(ref: GuidedReference) {
   const sample = samples.find((s) => s.bid === ref.sampleBid);
-  if (
-    !sample ||
-    sample.inputHash !== ref.inputHash ||
-    !Number.isSafeInteger(ref.block) ||
-    ref.block < 1 ||
-    typeof ref.blockHash !== "string" ||
-    !/^0x[0-9a-fA-F]{64}$/.test(ref.blockHash) ||
-    /^0x0+$/.test(ref.blockHash)
-  )
+  if (!sample || sample.inputHash !== ref.inputHash || !validBlock(ref))
     throw Error("REFERENCE");
   return {
     sampleBid: sample.bid,
@@ -85,6 +92,52 @@ export function readGuidedReport(text: string): GuidedReference {
     /* Treat all malformed and unsupported versions alike. */
   }
   throw Error("REFERENCE");
+}
+
+// Browser runs cannot be referenced by a bundled sample ID. Store only
+// replay inputs, code identity and the pin. A replay cannot prove an amount.
+export const rehearsalLimit = 24 * 1024;
+export type BrowserReport = ReturnType<typeof browserReport>;
+export type RehearsalSource = GuidedReference | BrowserReport;
+
+function browserReport(input: GuidedInput, pin: BlockPin) {
+  if (!validBlock(pin)) throw Error("REFERENCE");
+  const { from, inputHash } = encodeGuided(input);
+  return {
+    schema: "blindlaunch-browser-v1" as const,
+    chainId: 97,
+    block: pin.block,
+    blockHash: pin.blockHash,
+    from,
+    handle: input.handle,
+    proof: input.proof,
+    inputHash,
+    probeRuntimeHash,
+    saleRuntimeHash: keccak256(guided.deployedBytecode),
+  };
+}
+
+export function readRehearsal(text: string): RehearsalSource {
+  if (text.length > rehearsalLimit) throw Error("REFERENCE");
+  try {
+    const data = JSON.parse(text);
+    if (data?.schema === "blindlaunch-browser-v1") {
+      const ref = browserReport(data, data);
+      if (equalData(data, ref)) return ref;
+    } else return readGuidedReport(text);
+  } catch {
+    // Reject malformed fields before contacting any node.
+  }
+  throw Error("REFERENCE");
+}
+
+export async function runBrowserSample(
+  input: GuidedInput,
+  signal: AbortSignal,
+  pin?: BlockPin,
+) {
+  const run = await simulateGuided(input, signal, pin);
+  return browserReport(input, run);
 }
 
 export function readGuidedFragment(hash: string): GuidedReference {

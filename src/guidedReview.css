@@ -125,6 +125,63 @@
   margin-top: auto;
   min-height: 48px;
 }
+.gr-encrypt {
+  border: 1px solid #3e6c61;
+  color: var(--mint);
+  background: #12302a;
+  border-radius: 12px;
+  font-size: 14px;
+  min-height: 46px;
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px;
+}
+.gr-encrypt:hover {
+  background: #1a423a;
+}
+.gr-progress {
+  margin-bottom: 16px;
+}
+.gr-progress .bt-steps {
+  margin-top: 0;
+}
+.gr-progress p,
+.gr-import strong,
+.gr-file {
+  font-size: 13px;
+}
+.gr-progress .bt-error {
+  color: #ffb3a6;
+}
+.gr-import strong {
+  display: block;
+  margin-top: 16px;
+}
+.gr-import code,
+.gr-file code {
+  display: block;
+  margin-top: 6px;
+  color: #bdccdd;
+  user-select: all;
+}
+.gr-file .between {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.gr-file span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.gr-file summary {
+  margin-top: 6px;
+  color: #becddd;
+  cursor: pointer;
+}
+.gr-file svg {
+  width: 16px;
+  height: 16px;
+}
 .gr-try .gr-history {
   color: #f2c78f;
 }

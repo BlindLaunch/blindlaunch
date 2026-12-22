@@ -17,6 +17,9 @@ import {
   rehearseGuided,
   readGuidedReport,
   readGuidedFragment,
+  readRehearsal,
+  runBrowserSample,
+  rehearsalLimit,
 } from "../src/guidedReplay.mts";
 import { guidedLink } from "../src/guidedUrl.mts";
 import savedReport from "../docs/guided-report.json" with { type: "json" };
@@ -311,6 +314,94 @@ test("a changed saved block never becomes a run on latest", async (t) => {
   const pin = readGuidedReport(JSON.stringify({ ...savedReport, block: 66 }));
   await assert.rejects(
     rehearseGuided(1800, new AbortController().signal, pin),
+    /BLOCK_MISMATCH/,
+  );
+  assert.ok(
+    requests.every(
+      (r) =>
+        r.method === "eth_chainId" ||
+        (r.method === "eth_getBlockByNumber" && r.params[0] === "0x42"),
+    ),
+  );
+});
+test("browser replay reconstructs the exact original call from the exported input and local code", async (t) => {
+  const requests = node(t, (method) =>
+    method === "eth_call" ? probe.deployedBytecode : undefined,
+  );
+  const signal = new AbortController().signal;
+  const report = await runBrowserSample(samples[0], signal);
+  assert.equal(report.schema, "blindlaunch-browser-v1");
+  assert.equal(report.inputHash, samples[0].inputHash);
+  assert.ok(!("sampleBid" in report || "checkedAccess" in report));
+  const first = requests.splice(0);
+  const ref = readRehearsal(JSON.stringify(report));
+  assert.deepEqual(ref, report);
+  assert.deepEqual(
+    readRehearsal(JSON.stringify(savedReport)),
+    readGuidedReport(JSON.stringify(savedReport)),
+  );
+  assert.equal(requests.length, 0);
+  assert.deepEqual(await runBrowserSample(ref, signal, ref), report);
+  assert.deepEqual(requests[2].params, first[2].params);
+  assert.deepEqual(
+    requests.map((r) => r.method),
+    ["eth_chainId", "eth_getBlockByNumber", "eth_call", "eth_getBlockByNumber"],
+  );
+  assert.equal(requests[1].params[0], "0x42");
+  assert.equal(requests[3].params[0], "0x42");
+});
+test("browser exports reject unsupported fields, malformed inputs and inconsistent hashes offline", async (t) => {
+  const requests = node(t, (method) =>
+    method === "eth_call" ? probe.deployedBytecode : undefined,
+  );
+  const report = await runBrowserSample(
+    samples[0],
+    new AbortController().signal,
+  );
+  requests.length = 0;
+  for (const change of [
+    { schema: "blindlaunch-guided-v1" },
+    { chainId: 56 },
+    { from: "0xab" },
+    { from: "0x" + "aa".repeat(20) },
+    { block: 0 },
+    { block: 3.4 },
+    { blockHash: "0x" + "00".repeat(32) },
+    { inputHash: undefined },
+    { handle: hash },
+    { proof: "0x" },
+    { proof: "0xabc" },
+    { proof: "0x1234" },
+    { proof: "0x" + "00".repeat(8193) },
+    { probeRuntimeHash: hash },
+    { saleRuntimeHash: hash },
+    { inputHash: hash },
+    { sampleBid: 900 },
+    { confirmed: true },
+    { to: report.from },
+    { rpc: "https://example.org" },
+  ])
+    assert.throws(
+      () => readRehearsal(JSON.stringify({ ...report, ...change })),
+      /REFERENCE/,
+    );
+  for (const text of ["null", "{", " ".repeat(rehearsalLimit + 1)])
+    assert.throws(() => readRehearsal(text), /REFERENCE/);
+  assert.throws(() => readGuidedReport(JSON.stringify(report)), /REFERENCE/);
+  assert.equal(requests.length, 0);
+});
+test("a browser file with a different block hash cannot silently simulate on the latest block", async (t) => {
+  const requests = node(t, (method) =>
+    method === "eth_call" ? probe.deployedBytecode : undefined,
+  );
+  const signal = new AbortController().signal;
+  const ref = await runBrowserSample(samples[1], signal);
+  requests.length = 0;
+  await assert.rejects(
+    runBrowserSample(ref, signal, {
+      ...ref,
+      blockHash: "0x" + "ab".repeat(32),
+    }),
     /BLOCK_MISMATCH/,
   );
   assert.ok(

@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   FileUp,
+  Fingerprint,
   LockKeyhole,
   Minus,
   Play,
@@ -17,8 +18,11 @@ import {
 import {
   rehearseGuided,
   readGuidedFragment,
-  readGuidedReport,
-  type GuidedReference,
+  readRehearsal,
+  rehearsalLimit,
+  runBrowserSample,
+  type BrowserReport,
+  type RehearsalSource,
   type GuidedReport,
 } from "./guidedReplay.mts";
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
@@ -26,18 +30,40 @@ import { testnet } from "./testnet.mts";
 import { allocate, examples } from "./allocation.mts";
 import { fmt } from "./model";
 import "./guidedReview.css";
-import BrowserCheck from "./BrowserCheck";
+import {
+  BrowserSteps,
+  browserFailure,
+  SaveBrowserReport,
+} from "./BrowserCheck";
+import type { CheckStep } from "./browserProbe";
 
 type Translate = (en: string, zh: string) => string;
-type Request = "open" | "original" | "latest";
-type Outcome = { report: GuidedReport; original: boolean };
+type Request = "open" | "original" | "latest" | "encrypt";
+type Outcome = {
+  report: GuidedReport | BrowserReport;
+  original: boolean;
+  seconds?: number;
+};
+
+function Elapsed() {
+  const [seconds, tick] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const id = window.setInterval(
+      () => tick(Math.floor((performance.now() - start) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(id);
+  }, []);
+  return <span aria-hidden="true">{seconds}s</span>;
+}
 
 function problem(code: string, t: Translate) {
   switch (code) {
     case "REFERENCE":
       return t(
-        "This report or link doesn't match a built-in sample. Open an unedited BlindLaunch rehearsal report.",
-        "文件或链接与内置样例不符，请打开原始演练报告。",
+        "This file or link failed validation. Open an unedited BlindLaunch rehearsal report or browser replay file.",
+        "文件或链接未通过校验，请使用原始演练报告或浏览器复验文件。",
       );
     case "HISTORY":
       return t(
@@ -198,7 +224,7 @@ function Block({ block }: { block: number }) {
   );
 }
 
-function fromLink(fragment: string) {
+function fromLink(fragment: string): RehearsalSource | undefined {
   try {
     return fragment ? readGuidedFragment(fragment) : undefined;
   } catch {
@@ -214,11 +240,15 @@ export default function GuidedReview({
   t: Translate;
 }) {
   const [pin, setPin] = useState(() => fromLink(fragment));
-  const [bid, setBid] = useState(pin?.sampleBid ?? 1800);
+  const [bid, setBid] = useState(
+    pin && "sampleBid" in pin ? pin.sampleBid : 1800,
+  );
+  const imported = pin && "proof" in pin ? pin : undefined;
   const [issue, fail] = useState(fragment && !pin ? "REFERENCE" : "");
   const [result, show] = useState<Outcome>();
   const [pruned, setPruned] = useState(false);
   const [task, busy] = useState<Request>();
+  const [step, setStep] = useState<CheckStep>();
   const job = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const access = useRef<HTMLElement>(null);
@@ -232,8 +262,9 @@ export default function GuidedReview({
     job.current?.abort();
     job.current = null;
     busy(undefined);
+    setStep(undefined);
   }
-  function select(bid: number, source?: GuidedReference) {
+  function select(bid: number, source?: RehearsalSource) {
     cancel();
     show(undefined);
     fail("");
@@ -247,30 +278,61 @@ export default function GuidedReview({
     const work = new AbortController();
     job.current = work;
     busy(mode);
+    setStep(mode === "encrypt" ? "network" : undefined);
     fail("");
     show(undefined);
-    const timeout = window.setTimeout(() => {
-      if (job.current !== work) return;
-      cancel();
-      fail("TIMEOUT");
-    }, 40000);
+    const timeout = window.setTimeout(
+      () => {
+        if (job.current !== work) return;
+        work.abort();
+        job.current = null;
+        busy(undefined);
+        fail("TIMEOUT");
+      },
+      mode === "encrypt" ? 240000 : 40000,
+    );
     work.signal.addEventListener("abort", () => window.clearTimeout(timeout), {
       once: true,
     });
     try {
       if (mode === "open") {
-        if (!file || file.size > 8192) throw Error("REFERENCE");
-        const source = readGuidedReport(await file.text());
+        if (!file || file.size > rehearsalLimit) throw Error("REFERENCE");
+        const source = readRehearsal(await file.text());
         work.signal.throwIfAborted();
-        select(source.sampleBid, source);
+        select("sampleBid" in source ? source.sampleBid : 1800, source);
+      } else if (mode === "encrypt") {
+        if (pin) throw Error("REFERENCE");
+        const started = performance.now();
+        const { checkBrowser } = await import("./browserProbe");
+        work.signal.throwIfAborted();
+        const report = await checkBrowser(
+          work.signal,
+          (next) => {
+            if (!work.signal.aborted) setStep(next);
+          },
+          bid,
+        );
+        work.signal.throwIfAborted();
+        setStep(undefined);
+        show({
+          report,
+          original: false,
+          seconds: Math.floor((performance.now() - started) / 1000),
+        });
       } else {
         const original = mode === "original";
         if (original && !pin) throw Error("REFERENCE");
-        const report = await rehearseGuided(
-          bid,
-          work.signal,
-          original ? pin : undefined,
-        );
+        const report = imported
+          ? await runBrowserSample(
+              imported,
+              work.signal,
+              original ? imported : undefined,
+            )
+          : await rehearseGuided(
+              bid,
+              work.signal,
+              original && pin && "sampleBid" in pin ? pin : undefined,
+            );
         work.signal.throwIfAborted();
         if (original) setPruned(false);
         show({ report, original });
@@ -281,7 +343,8 @@ export default function GuidedReview({
         if (mode === "open") {
           select(1800);
           fail("REFERENCE");
-        } else if (code === "HISTORY" && mode === "original") {
+        } else if (mode === "encrypt") fail("PROOF_RUN");
+        else if (code === "HISTORY" && mode === "original") {
           setPruned(true);
           fail("HISTORY");
         } else fail(code === "HISTORY" ? "RPC" : code);
@@ -299,15 +362,18 @@ export default function GuidedReview({
   const ready = !!result,
     original = result?.original;
   const bad = !pin && issue === "REFERENCE";
+  const fresh = result?.seconds !== undefined;
   const status = task
     ? task === "open"
       ? t("Reading file…", "正在读文件…")
       : t("Checking…", "核验中…")
     : !result
       ? t("Unchecked", "待核验")
-      : original
-        ? t("Original block matched", "原区块复验通过")
-        : t("New run passed", "新演练通过");
+      : fresh
+        ? t("Fresh proof passed", "新证明已通过核验")
+        : original
+          ? t("Original block matched", "原区块复验通过")
+          : t("New run passed", "新演练通过");
   return (
     <div className="tx-layout gr-layout">
       <section className="panel gr-try">
@@ -341,20 +407,37 @@ export default function GuidedReview({
             ? t("Replay a saved run", "复验已保存的演练")
             : t("Take the last seat", "试试最后一席")}
         </h1>
-        <p>
-          {t(
-            "Three bidders share 3,000 NOVA. The first two request 600 and 2,400. Try a public sample for the last seat.",
-            "三人分配 3,000 NOVA。前两席分别认购 600 和 2,400，最后一席使用公开样例。",
-          )}
-        </p>
+        {imported ? (
+          <div className="gr-import">
+            <p>
+              {t(
+                "This file contains an encrypted input and proof. The bid amount is unknown. Replay sends the input to a public BSC Testnet node.",
+                "文件含加密输入和证明，无法从中确认认购金额。点击复验后才会把输入发给 BSC 测试网公共节点。",
+              )}
+            </p>
+            <strong>{t("Input hash", "输入哈希")}</strong>
+            <code>{imported.inputHash}</code>
+          </div>
+        ) : (
+          <p>
+            {t(
+              "Three bidders share 3,000 NOVA. The first two request 600 and 2,400. Try a public sample for the last seat.",
+              "三人分配 3,000 NOVA。前两席分别认购 600 和 2,400，最后一席使用公开样例。",
+            )}
+          </p>
+        )}
         {pin ? (
           <div className="gr-pin">
             <span>
               {t("Original block", "报告区块")} <Block block={pin.block} />
             </span>
-            <b>
-              {fmt(bid)} {t("credits", "积分")}
-            </b>
+            {imported ? (
+              <b>{t("Replay file", "复验文件")}</b>
+            ) : (
+              <b>
+                {fmt(bid)} {t("credits", "积分")}
+              </b>
+            )}
           </div>
         ) : (
           <div
@@ -367,36 +450,53 @@ export default function GuidedReview({
                 type="button"
                 key={v}
                 aria-pressed={v === bid}
-                onClick={() => select(v)}
+                onClick={() => {
+                  if (v !== bid || bad) select(v);
+                }}
               >
                 {fmt(v)} <small>{t("credits", "积分")}</small>
               </button>
             ))}
           </div>
         )}
-        <div className="gr-calc" aria-live="polite">
-          <div className="between">
-            <b>{t("Local estimate", "本地试算")}</b>
-            <span>{t("1 credit per NOVA", "1 积分 / NOVA")}</span>
-          </div>
-          <div className="gr-strip" aria-hidden="true">
-            <i style={{ width: (allocation / bid) * 100 + "%" }} />
-          </div>
-          <div className="between gr-values">
-            <div>
-              <span>{t("Your fill", "你的分配")}</span>
-              <b>
-                {fmt(allocation)} <small>NOVA</small>
-              </b>
+        {!imported && (
+          <div className="gr-calc" aria-live="polite">
+            <div className="between">
+              <b>{t("Local estimate", "本地试算")}</b>
+              <span>{t("1 credit per NOVA", "1 积分 / NOVA")}</span>
             </div>
-            <div>
-              <span>{t("Refund", "退回")}</span>
-              <b>
-                {fmt(refund)} <small>{t("credits", "积分")}</small>
-              </b>
+            <div className="gr-strip" aria-hidden="true">
+              <i style={{ width: (allocation / bid) * 100 + "%" }} />
+            </div>
+            <div className="between gr-values">
+              <div>
+                <span>{t("Your fill", "你的分配")}</span>
+                <b>
+                  {fmt(allocation)} <small>NOVA</small>
+                </b>
+              </div>
+              <div>
+                <span>{t("Refund", "退回")}</span>
+                <b>
+                  {fmt(refund)} <small>{t("credits", "积分")}</small>
+                </b>
+              </div>
             </div>
           </div>
-        </div>
+        )}
+        {step && (
+          <div className="gr-progress" role="status">
+            <BrowserSteps step={step} failed={!!issue} t={t} />
+            {!issue && (
+              <p>
+                {t(
+                  "Keep this tab open. The first proof can take a few minutes.",
+                  "请保持页面打开。首次生成证明可能需要几分钟。",
+                )}
+              </p>
+            )}
+          </div>
+        )}
         {issue && (
           <p
             role="alert"
@@ -404,7 +504,9 @@ export default function GuidedReview({
               issue === "HISTORY" ? "tx-problem gr-history" : "tx-problem"
             }
           >
-            {problem(issue, t)}
+            {step
+              ? browserFailure(step, issue === "TIMEOUT", t)
+              : problem(issue, t)}
           </p>
         )}
         <button
@@ -422,6 +524,7 @@ export default function GuidedReview({
             <>
               <X />
               {t("Cancel", "取消")}
+              {task === "encrypt" && <Elapsed />}
             </>
           ) : bad ? (
             <>{t("Start with a fresh sample", "改用内置样例")}</>
@@ -435,10 +538,23 @@ export default function GuidedReview({
           ) : (
             <>
               <Play />
-              {t("Run on BSC Testnet", "在 BSC 测试网演练")}
+              {t("Run built-in sample", "快速演练内置样例")}
             </>
           )}
         </button>
+        {!pin && !bad && !task && (
+          <button
+            type="button"
+            className="gr-encrypt"
+            onClick={() => perform("encrypt")}
+          >
+            <Fingerprint />{" "}
+            {t(
+              `Encrypt ${fmt(bid)} in this browser`,
+              `在浏览器加密 ${fmt(bid)} 积分并演练`,
+            )}
+          </button>
+        )}
         {pin && (
           <div className="between gr-alternatives">
             <button
@@ -457,14 +573,14 @@ export default function GuidedReview({
         )}
         <small>
           {t(
-            "One read-only simulation. No wallet, transaction or gas fee.",
-            "只读模拟，无需钱包，不发交易，不花测试币。",
+            "BSC Testnet · Read-only simulation. No wallet or gas fee.",
+            "BSC 测试网只读模拟，无需钱包，不花测试币。",
           )}
         </small>
       </section>
       <section className="panel gr-access" ref={access}>
         <div className="between gr-heading">
-          <h2>{t("Sample access", "内置样例权限")}</h2>
+          <h2>{t("Receipt access", "回执访问权限")}</h2>
           <span role="status" className={ready ? "gr-ok" : ""}>
             {ready ? (
               <CircleCheck />
@@ -483,8 +599,8 @@ export default function GuidedReview({
                 "加密认购、结算和领取均已模拟完成。合约逐项检查了四个字段的访问权限。",
               )
             : t(
-                "Run the selected sample to check who can access its receipt after settlement and claim.",
-                "运行所选内置样例，查看模拟结算和领取后谁有权访问各项回执数据。",
+                "Run a simulation to see who can access the receipt after settlement and claim.",
+                "运行演练，查看结算和领取后谁有权访问回执里的各项数据。",
               )}
         </p>
         <AccessGrid ok={ready} t={t} />
@@ -509,27 +625,59 @@ export default function GuidedReview({
                     "仅持有人和发行合约获得授权，未开启公开解密。",
                   )}
             </p>
-            <ShareRun report={result.report} t={t} />
+            {"proof" in result.report ? (
+              <div className="gr-file">
+                <div className="between">
+                  <span>
+                    <Fingerprint />
+                    {fresh
+                      ? t(
+                          `Encrypted here · ${result.seconds}s`,
+                          `本机生成 · ${result.seconds} 秒`,
+                        )
+                      : t("File input", "文件输入")}
+                  </span>
+                  <SaveBrowserReport report={result.report} t={t} />
+                </div>
+                {!imported && (
+                  <details>
+                    <summary>{t("Input hash", "输入哈希")}</summary>
+                    <code>{result.report.inputHash}</code>
+                  </details>
+                )}
+              </div>
+            ) : (
+              <ShareRun report={result.report} t={t} />
+            )}
           </div>
         ) : (
           <div className="gr-hint">
             <ShieldCheck />
             <span>
-              {t(
-                "Only the built-in encrypted input is sent to the node. Opening a file or link stays offline.",
-                "只使用内置的加密样例向节点发起查询。打开报告或链接时不会查链。",
-              )}
+              {pin
+                ? t(
+                    "Opened locally. The file or link alone cannot confirm access. Replay the original block to check.",
+                    "已在本地打开。点击「在原区块复验」后才会查询节点、核验权限。",
+                  )
+                : t(
+                    "The fast run uses a saved proof. Encrypt here to generate a new Zama proof for your selected sample.",
+                    "快速演练使用已有证明。选择浏览器加密，Zama 会为所选样例生成新证明。",
+                  )}
             </span>
           </div>
         )}
         <small>
-          {t(
-            "The simulation checks permissions. It never decrypts a receipt or confirms the local amounts.",
-            "演练只检查权限，未解密回执，也未验证本地试算金额。",
-          )}
+          {imported
+            ? t(
+                "Replay checks execution and access only. It cannot verify the file's author or decrypt the receipt.",
+                "复验只检查执行和权限，无法验证文件作者或解密回执。",
+              )
+            : t(
+                "The simulation checks permissions. It never decrypts a receipt or confirms the local amounts.",
+                "演练只检查权限，未解密回执，也未验证本地试算金额。",
+              )}
         </small>
       </section>
-      {!pin && !bad && <BrowserCheck t={t} disabled={!!task} />}
     </div>
   );
 }
