@@ -68,6 +68,14 @@ The v2 log includes three ciphertext handles, the corresponding input proofs, a 
 - `npm run probe:guided` generates a fresh input for the guided round with Zama. Add `-- --samples` to generate and test all three examples. The script writes a candidate fixture under `output/` and leaves the bundled examples untouched.
 - The browser check tests the WASM encryption path. Read-only checks do not verify persistence, wallet permit signing, asynchronous coprocessor finality or successful user decryption on a deployed network. Use the manual checklist below before submitting.
 
+### Share a deployed round for review
+
+After a confirmed claim, select **Copy transaction link** in the transaction list. The link includes the public contract address and each recorded transaction's action, block and hash. Anyone with the link can look up the associated wallet addresses. Private amounts, permits and decrypted receipts stay out of the link.
+
+Open the link or use the [transaction reviewer](https://blindlaunch-zama-9b67.vercel.app/?view=transactions) to combine exported **Save links** files for one round. Opening a link or reading files does not query BSC. Select **Verify on BSC Testnet** to check the contract, public seats, receipts and events at a common snapshot. The app checks the block hash again before marking the result verified.
+
+For a partial result, **Add log** indicates a public action whose transaction record is missing. **Not yet on chain** indicates an outstanding action at the snapshot. Use **Add logs** to merge the other participants' files and verify again. The merged link opens unverified for the next reviewer. A successful claim does not establish wallet decryption. Read-only rehearsal reports contain no transactions and cannot serve as deployment records.
+
 ### With a single test wallet
 
 Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), leave **One wallet** selected and connect to chain 97. The sample controls show the allocation and refund locally. They do not set your bid. Select **Check setup** to simulate deployment and compare the estimated fee with your tBNB balance. **Deploy guided round** requests a separate wallet confirmation and deploys the distinct GuidedLaunch contract with two inert seats. Their known demands are 600 and 2,400. The clock starts at deployment and the last seat is open to anyone. Submit one encrypted bid of 1,800 within ten minutes, then settle and claim. The expected allocation is 1,200 and the refund is 600. Both synthetic addresses are empty example contracts with no claim function. Your real wallet is needed only for the third seat. Do not share the round until you have joined if you want to take that seat.

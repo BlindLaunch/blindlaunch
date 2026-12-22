@@ -63,7 +63,8 @@ import { fmt, short } from "./model";
 import { DemoMath } from "./DemoMath";
 import "./demo.css";
 
-function App() {
+const TransactionReview = React.lazy(() => import("./TransactionReview"));
+function Root() {
   const [en, setEn] = useState(() => {
     const defaultEnglish = !navigator.language.toLowerCase().startsWith("zh");
     try {
@@ -74,6 +75,40 @@ function App() {
     }
   });
   const t = (a: string, b: string) => (en ? a : b);
+  useEffect(() => {
+    document.documentElement.lang = en ? "en" : "zh-CN";
+    try {
+      localStorage.setItem("language", en ? "en" : "zh");
+    } catch {
+      /* In-memory preference for restricted browsers. */
+    }
+  }, [en]);
+  if (
+    new URLSearchParams(location.search).getAll("view").includes("transactions")
+  )
+    return (
+      <React.Suspense
+        fallback={
+          <main className="frame" role="status">
+            BlindLaunch · {t("Loading…", "载入中…")}
+          </main>
+        }
+      >
+        <TransactionReview t={t} toggleLanguage={() => setEn(!en)} />
+      </React.Suspense>
+    );
+  return <App en={en} setEn={setEn} t={t} />;
+}
+
+function App({
+  en,
+  setEn,
+  t,
+}: {
+  en: boolean;
+  setEn: (english: boolean) => void;
+  t: (a: string, b: string) => string;
+}) {
   const s = useSale(t);
   const invited = s.live && !s.wallet && !s.saved && !!s.addr;
   const invite = usePublicRound(invited ? s.addr : "", true);
@@ -141,14 +176,6 @@ function App() {
   }, [s.wallet]);
   const [help, setHelp] = useState(false);
   const dlg = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    document.documentElement.lang = en ? "en" : "zh-CN";
-    try {
-      localStorage.setItem("language", en ? "en" : "zh");
-    } catch {
-      /* In-memory preference for restricted browsers. */
-    }
-  }, [en]);
   useEffect(() => {
     if (help) {
       dlg.current?.showModal();
@@ -1085,4 +1112,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Root />);

@@ -353,6 +353,13 @@
 .setup-inspect {
   margin-top: 18px;
 }
+.open-review {
+  min-height: 40px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--mint);
+  font-weight: 600;
+}
 .setup-inspect .watch {
   display: grid;
   grid-template-columns: 1fr minmax(260px, 44%);

@@ -28,6 +28,7 @@ import { allocate, examples } from "./allocation.mts";
 import Orbit from "./Orbit";
 import PublicRoundPanel from "./PublicRoundPanel";
 import GuidedCheck from "./GuidedCheck";
+import { reviewQuery } from "./journalUrl.mts";
 
 type Sale = ReturnType<typeof useSale>;
 type Translate = (en: string, zh: string) => string;
@@ -723,6 +724,19 @@ export default function TestnetSetup({
       {!busy && !s.tx && (
         <div className="setup-inspect">
           <PublicRoundPanel t={t} addr="" open={s.inspect} />
+          <a
+            className="open-review"
+            href={reviewQuery}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <FileCheck2 />
+            {t(
+              "Verify exported logs without a wallet",
+              "打开交易记录，免钱包核验",
+            )}
+            <ArrowUpRight />
+          </a>
         </div>
       )}
     </>

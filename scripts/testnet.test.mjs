@@ -4,6 +4,10 @@ import { estimateWithoutWallet, walletQuote } from "../src/deployment.mts";
 import guided from "../src/guidedBuild.mts";
 import standard from "../src/saleBuild.mts";
 import { ensureTestnet } from "../src/testnet.mts";
+import {
+  transactionFragment,
+  readTransactionFragment,
+} from "../src/journalUrl.mts";
 import { rehearseGuided } from "../src/guidedReplay.mts";
 import { concat, keccak256 } from "ethers";
 import samples from "../fixtures/guided.json" with { type: "json" };
@@ -41,6 +45,65 @@ function simulate({
   };
   return { calls, run: () => ensureTestnet(wallet) };
 }
+
+const sale = "0x" + "AB".repeat(20);
+const records = [
+  "deploy",
+  "join",
+  "join",
+  "join",
+  "settle",
+  "claim",
+  "claim",
+  "claim",
+].map((action, i) => ({
+  action,
+  block: Number.MAX_SAFE_INTEGER - (7 - i),
+  hash: "0x" + String(i + 1).repeat(64),
+}));
+test("the transaction link only contains public references, even for eight steps", () => {
+  const fragment = transactionFragment(
+    sale,
+    records.map((r) => ({
+      ...r,
+      bid: 1709,
+      permit: "private",
+      result: "complete",
+      rpc: "https://other.invalid",
+    })),
+  );
+  assert.ok(fragment.length <= 800);
+  assert.doesNotMatch(fragment, /private|https|complete|1709/);
+  assert.deepEqual(readTransactionFragment(fragment), {
+    address: sale.toLowerCase(),
+    transactions: records,
+  });
+});
+test("transaction links reject extra fields, duplicate references and unsupported versions", () => {
+  const valid = transactionFragment(sale, [records[0]]);
+  for (const input of [
+    valid.replace("#v1/97/", "#v1/56/"),
+    valid.replace("#v1/", "#v2/"),
+    valid + "/",
+    valid + "?sale=0x1",
+    valid + ".1",
+    valid + "/" + valid.split("/").at(-1),
+    valid.replace("deploy", "other"),
+    valid.replace(sale.slice(2).toLowerCase(), "0".repeat(40)),
+    valid.replace("1".repeat(64), "0".repeat(64)),
+    valid.slice(0, -1),
+    "x".repeat(801),
+  ])
+    assert.throws(() => readTransactionFragment(input), /LINK/);
+});
+test("invalid transaction counts or block numbers cannot be encoded", () => {
+  for (const items of [
+    [],
+    [...records, records[1]],
+    ...[0, -1, 0.1, 1e18].map((block) => [{ ...records[0], block }]),
+  ])
+    assert.throws(() => transactionFragment(sale, items), /LINK/);
+});
 
 test("selected testnet needs no network prompt", async () => {
   const w = simulate({ chain: "0x61" });

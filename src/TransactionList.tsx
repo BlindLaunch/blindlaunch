@@ -1,6 +1,7 @@
 import type { RecordLink, Action } from "./journal.mts";
 import { ArrowUpRight, Check, Download } from "lucide-react";
 import { short } from "./model";
+import TransactionShare from "./TransactionShare";
 
 export default function TransactionList({
   items,
@@ -73,6 +74,9 @@ export default function TransactionList({
           <ArrowUpRight />
         </a>
       ))}
+      {items.some((item) => item.action === "claim") && (
+        <TransactionShare address={address} items={items} t={t} />
+      )}
       <small>
         {stored
           ? t(

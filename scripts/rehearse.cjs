@@ -1500,6 +1500,140 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await click(c, "Hide receipt");
     assert.equal(await c.page.locator(".results").count(), 0);
   });
+  it("shares a guided claim without amounts, wallet requests or an automatic network check", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    assert.equal(await c.page.locator(".tx-share").count(), 0);
+    await bid(c, 1800);
+    await click(c, "Settle round");
+    await click(c, "Claim allocation");
+    const share = c.page.locator(".tx-share");
+    await share.waitFor();
+    const link = await share.locator("a").getAttribute("href");
+    const log = JSON.parse(await journal(c));
+    const { readTransactionFragment } = await import("../src/journalUrl.mts");
+    assert.deepEqual(readTransactionFragment(new URL(link).hash), {
+      address: log.address.toLowerCase(),
+      transactions: log.transactions,
+    });
+    await c.page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (u) => {
+            window.reviewURL = u;
+          },
+        },
+      }),
+    );
+    await share.locator("button").click();
+    assert.equal(await c.page.evaluate(() => window.reviewURL), link);
+    assert.equal(c.decryptions, 0);
+    const v = await client(1, origin + "/?view=transactions", true, "okx");
+    const page = v.page;
+    await page.locator(".tx-empty").waitFor();
+    const requests = [];
+    await page.route("https://*.bnbchain.org/**", async (r) => {
+      requests.push(r.request().postDataJSON().method);
+      await r.fallback();
+    });
+    await page.goto(
+      link.replace(
+        "?view=transactions",
+        "?view=transactions&sale=" + log.address,
+      ),
+    );
+    await page.getByText("Unverified", { exact: true }).waitFor();
+    assert.deepEqual(requests, []);
+    assert.equal(await page.locator(".wallet,.tx-good,.tx-block").count(), 0);
+    assert.equal(await page.locator(".tx-ledger li").count(), 4);
+    await page.locator(".tx-summary .primary").click();
+    await page.getByText("All steps verified", { exact: true }).waitFor();
+    assert.equal(
+      requests.filter((x) => x === "eth_getTransactionReceipt").length,
+      4,
+    );
+    assert.equal(requests.at(-1), "eth_getBlockByNumber");
+    assert.equal(await page.locator(".tx-counts strong").count(), 4);
+    assert.match(await page.locator(".tx-summary").innerText(), /cannot prove/);
+    await page.locator(".lang").click();
+    await page.getByText("全流程交易已核验").waitFor();
+    await page.setViewportSize({ width: 360, height: 840 });
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: undefined,
+        configurable: true,
+      }),
+    );
+    await page.locator(".tx-share button").click();
+    assert.equal(await page.locator(".tx-share input").inputValue(), link);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      360,
+    );
+    await capture(v, "guided-review");
+    const n = requests.length;
+    await page.evaluate(() => (location.hash = "#v1/97/invalid"));
+    await page.locator(".tx-empty [role=alert]").waitFor();
+    assert.equal(
+      await page.locator(".tx-good,.tx-ledger,.tx-summary").count(),
+      0,
+    );
+    assert.equal(requests.length, n);
+    assert.equal(v.requests + v.writes + v.decryptions, 0);
+  });
+  it("keeps an interrupted or mismatched transaction review unverified", async () => {
+    const c = await client(0);
+    await deploy(c, true);
+    const log = JSON.parse(await journal(c));
+    const { transactionFragment } = await import("../src/journalUrl.mts");
+    const base = origin + "/?view=transactions";
+    const url = base + transactionFragment(log.address, log.transactions);
+    const v = await client(1, url, true, "none");
+    const { page } = v;
+    const verify = page.locator(".tx-summary .primary");
+    const gate = Promise.withResolvers(),
+      seen = Promise.withResolvers();
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      if (
+        route.request().postDataJSON().method === "eth_getTransactionReceipt"
+      ) {
+        seen.resolve();
+        await gate.promise;
+      }
+      await route.fallback();
+    });
+    await verify.click();
+    await seen.promise;
+    await verify.click();
+    gate.resolve();
+    await page.getByText("Unverified", { exact: true }).waitFor();
+    log.transactions[0].block++;
+    await page.goto(base + transactionFragment(log.address, log.transactions));
+    await page
+      .locator(".tx-ledger li small")
+      .filter({ hasText: "#" + log.transactions[0].block })
+      .waitFor();
+    await verify.click();
+    await page.locator("[role=alert]").waitFor();
+    assert.equal(
+      await page.locator(".tx-good,.tx-block,[download]").count(),
+      0,
+    );
+    await page.goto(url);
+    await page.locator("[role=alert]").waitFor({ state: "detached" });
+    await verify.click();
+    await page.getByText("Partial record", { exact: true }).waitFor();
+    assert.deepEqual(
+      await page.locator(".tx-counts strong").allTextContents(),
+      ["1 / 1", "0 / 0", "0 / 1", "0 / 0"],
+    );
+    assert.match(
+      await page.locator(".tx-gaps").innerText(),
+      /Not yet on chain/,
+    );
+    assert.equal(v.requests + v.writes + v.decryptions, 0);
+  });
   it("merges all three participants’ exports, detects missing steps and rejects mismatches", async () => {
     const a = await client(0);
     const url = await deploy(a, false);
@@ -1559,6 +1693,60 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       8,
     );
     await capture(viewer, "eight-events");
+    const combinedURL = await viewer.page
+      .locator(".review-result .tx-share a")
+      .getAttribute("href");
+    const judge = await client(4, origin + "/?view=transactions", true, "none");
+    const panel = judge.page.locator(".tx-review");
+    await panel.locator('input[type="file"]').setInputFiles(files.slice(1));
+    await panel.getByText("Unverified", { exact: true }).waitFor();
+    await panel.locator(".tx-summary .primary").click();
+    await panel.locator("h1").filter({ hasText: "Partial record" }).waitFor();
+    assert.deepEqual(
+      await panel.locator(".tx-counts strong").allTextContents(),
+      ["0 / 1", "2 / 3", "1 / 1", "2 / 3"],
+    );
+    assert.deepEqual(await panel.locator(".tx-gaps span").allTextContents(), [
+      "Deployment",
+      "Bid · Seat 1",
+      "Claim · Seat 1",
+    ]);
+    assert.deepEqual(await panel.locator(".tx-gaps b").allTextContents(), [
+      "Add log",
+      "Add log",
+      "Add log",
+    ]);
+    await capture(judge, "partial-tx");
+    await panel.locator('input[type="file"]').setInputFiles(files);
+    await panel.getByText("Unverified", { exact: true }).waitFor();
+    assert.equal(await panel.locator(".tx-ledger li").count(), 8);
+    assert.equal(await panel.locator("[download]").count(), 0);
+    await panel.locator(".tx-summary .primary").click();
+    await panel.getByText("All steps verified", { exact: true }).waitFor();
+    assert.equal(await panel.locator(".tx-gaps").count(), 0);
+    assert.equal(
+      await panel
+        .locator(".tx-ledger li")
+        .filter({ hasText: "Seat 2" })
+        .count(),
+      2,
+    );
+    const combined = await panel.locator("[download]").getAttribute("href");
+    const exported = JSON.parse(decodeURIComponent(combined.split(",")[1]));
+    assert.equal(exported.transactions.length, 8);
+    assert.deepEqual(Object.keys(exported).sort(), [
+      "address",
+      "chainId",
+      "schema",
+      "transactions",
+    ]);
+    assert.ok((await review([JSON.stringify(exported)])).complete);
+    await capture(judge, "three-wallet-review");
+    await judge.page.goto(combinedURL);
+    await panel.getByText("Unverified", { exact: true }).waitFor();
+    await panel.locator(".tx-summary .primary").click();
+    await panel.getByText("All steps verified", { exact: true }).waitFor();
+    assert.equal(judge.requests + judge.writes + judge.decryptions, 0);
     await viewer.page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await viewer.page.evaluate(

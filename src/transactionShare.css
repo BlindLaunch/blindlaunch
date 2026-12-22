@@ -1,0 +1,45 @@
+.tx-share {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.tx-share > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.tx-share > div > :is(button, a) {
+  font-size: 12px;
+  color: var(--mint);
+  min-height: 34px;
+  width: auto;
+  height: auto;
+  font-weight: 650;
+  gap: 5px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+}
+.tx-share > div > :is(button, a):hover {
+  text-decoration: underline;
+}
+.tx-share svg {
+  width: 14px;
+  height: 14px;
+}
+.tx-share input {
+  width: 100%;
+  font: 12px var(--number);
+  border: 1px solid #40655f;
+  padding: 9px;
+  border-radius: 7px;
+}
+.tx-share > p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a8bacb;
+}

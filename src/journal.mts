@@ -21,7 +21,7 @@ type RawReceipt = {
     data: string;
   }>;
 };
-type Bundle = { address: string; transactions: RecordLink[] };
+export type Bundle = { address: string; transactions: RecordLink[] };
 
 // The browser intentionally exports only public references. On review,
 // fetch each receipt independently from a fixed chain 97 provider.
@@ -126,9 +126,12 @@ async function checkEntries(
   transactions: Reference[],
   reader: Reader,
   source: "tab" | "export",
+  progress?: (checked: number) => void,
 ) {
+  progress?.(0);
   const round = await readPublicRound(address, reader);
   const checked = [];
+  const seats: Record<string, number> = {};
   const seen = new Set<string>();
   let account = "";
   for (const item of transactions) {
@@ -159,9 +162,11 @@ async function checkEntries(
     const key = personal ? item.action + ":" + sender : item.action;
     if (seen.has(key)) throw Error("DUPLICATE");
     seen.add(key);
+    if (personal && member) seats[link.hash] = round.seats.indexOf(member) + 1;
     checked.push(link);
+    progress?.(checked.length);
   }
-  return { round, checked, seen, account };
+  return { round, checked, seen, account, seats };
 }
 
 // Tab references carry no block or sender. Derive both from receipts and
@@ -205,12 +210,14 @@ export type SavedReview = Awaited<ReturnType<typeof reviewSaved>>;
 export async function verifyJournal(
   { address, transactions }: Bundle,
   reader: Reader,
+  progress?: (checked: number) => void,
 ) {
-  const { round, checked, seen } = await checkEntries(
+  const { round, checked, seen, seats } = await checkEntries(
     address,
     transactions,
     reader,
     "export",
+    progress,
   );
   const expected = [
     "deploy",
@@ -220,6 +227,21 @@ export async function verifyJournal(
       .flatMap((s) => ["join:" + s.user, "claim:" + s.user]),
   ];
   const missing = expected.filter((key) => !seen.has(key));
+  // A missing reference can mean the action happened but the corresponding
+  // file is absent. Keep that separate from an unfinished action on chain.
+  const gaps = missing.map((key) => {
+    const [action, user] = key.split(":");
+    const index = round.seats.findIndex((s) => s.user === user);
+    const pending =
+      action === "settle"
+        ? !round.settled
+        : action === "claim" && !round.seats[index]?.claimed;
+    return {
+      action: action as Action,
+      seat: index < 0 ? undefined : index + 1,
+      pending,
+    };
+  });
   const complete =
     round.eligible > 0 &&
     round.settled &&
@@ -234,6 +256,8 @@ export async function verifyJournal(
     claims: round.claims,
     complete,
     missing,
+    gaps,
+    seats,
     transactions: checked.sort((x, y) => x.block - y.block),
     scope:
       "Confirmed transaction events for the participating seats. No evidence of wallet decryption or plaintext amounts.",

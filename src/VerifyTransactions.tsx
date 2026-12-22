@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Upload, RefreshCw, Check, X } from "lucide-react";
 import { short } from "./model";
 import type { verifyJournal } from "./journal.mts";
+import TransactionShare from "./TransactionShare";
 
 type Report = Awaited<ReturnType<typeof verifyJournal>>;
 type Props = { address: string; t: (en: string, zh: string) => string };
@@ -140,6 +141,11 @@ export default function VerifyTransactions({ address, t }: Props) {
               <ArrowUpRight />
             </a>
           ))}
+          <TransactionShare
+            address={result.address}
+            items={result.transactions}
+            t={t}
+          />
         </div>
       )}
     </div>
