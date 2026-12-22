@@ -6,12 +6,18 @@ BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB P
 
 [Open a public report from block 149737027](https://blindlaunch-zama-9b67.vercel.app/#trace/v1/3ca896ec7c78768ce4ca9e1c73e3cd586b53edd15645c506cd492b8799037cc8/149737027/98292af2e864c5ef1d0a52e2c9e3e60e16c828337b4f8c439accf84a7dd43dcc/961168.478001.403082.401082.230462.248544.248544.248544.961168.478001.403082.401082.230462.248544.248544.248544) and select **Check report**. The app compares 16 gas readings without a wallet. If neither node retains the original state, the result shows which newer block was used.
 
-**Status – December 21, 2026**
+**Status – December 22, 2026**
 
 - The [bilingual application](https://blindlaunch-zama-9b67.vercel.app/) is live and can also run locally. Simulation uses two sample participants and plaintext arithmetic. No wallet required.
 - The testnet interface uses the Zama SDK and the participant's browser wallet on BNB Smart Chain Testnet, chain 97. Each deployment creates one sale.
 - The public testnet relayer produced three encrypted input proofs. A single read-only BSC testnet call executed the three joins, settlement, all three claims and checks on 12 encrypted fields. This created no persistent sale, transaction hash or decryptable receipt.
 - A persistent testnet contract and wallet-authorized decryption are still pending. Do not use real funds. NOVA and credits are internal non-transferable units. There is no real token, issuer payout or redemption.
+
+### Rehearse the last seat without a wallet
+
+Open [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet) in a fresh tab and leave **One wallet** selected. On a phone, tap **Rehearse without a wallet** to jump to the preview. Choose 900, 1,800 or 3,000 credits. The preview calculates the fill and refund locally. Select **Rehearse on testnet** to replay the corresponding encrypted example. Expand **Claim and permissions verified** to see which roles have access to all four fields.
+
+Compare the input hash in **Save report** with the output of `npm run replay:guided -- 1800` for the middle example. See [a browser export](docs/guided-report.json) from block 149949000. Each replay reads a new testnet snapshot. The block can change. The example amount is a label and the replay does not decrypt or validate the preview amounts.
 
 ### Walkthrough by feature
 
@@ -58,7 +64,8 @@ The v2 log includes three ciphertext handles, the corresponding input proofs, a 
 
 - `npm run check:testnet` reads code at the four Zama host addresses and checks both simulated deployments against their compiled runtimes, then estimates gas. Override its public RPC with BLINDLAUNCH_TEST_RPC when needed.
 - `npm run probe` uses the test relayer, synthetic numbers and a random address label. It requests three input proofs bound to deterministic simulation contracts. It runs CallProbe's constructor in eth_call. Neither script needs a private key or a signer with funds. The second check needs network access to the Zama test relayer and BSC RPC, and may take several minutes.
-- `npm run probe:guided` tests the alternate GuidedLaunch constructor, two public sample seats, one encrypted bid, settlement and a claim in a single read-only call.
+- `npm run replay:guided` repeats all three bundled guided examples. Each one uses a separate read-only call and checks the block hash again before accepting the result.
+- `npm run probe:guided` generates a fresh input for the guided round with Zama. Add `-- --samples` to generate and test all three examples. The script writes a candidate fixture under `output/` and leaves the bundled examples untouched.
 - The browser check tests the WASM encryption path. Read-only checks do not verify persistence, wallet permit signing, asynchronous coprocessor finality or successful user decryption on a deployed network. Use the manual checklist below before submitting.
 
 ### With a single test wallet

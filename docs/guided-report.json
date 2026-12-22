@@ -1,0 +1,28 @@
+{
+  "schema": "blindlaunch-guided-v1",
+  "chainId": 97,
+  "block": 149949000,
+  "blockHash": "0xbfad85cd4a509e55b4df563cb0329e6670477e1d0b1776dc8d190cccd1904326",
+  "sampleBid": 1800,
+  "inputHash": "0x158c49538232b5e36982188c05ff14bd7c65df021f9a24f14b2b3e781bf3c00f",
+  "probeRuntimeHash": "0x7f6bd78c3cba767a3864a9875465877aeeff143d810d966d57f82dec8e4b749c",
+  "saleRuntimeHash": "0xe0d74a91cdac5f3920c008f1728565dc34b650724dfafe410d6fdc2c0dd5b83d",
+  "checkedAccess": {
+    "fields": [
+      "bid",
+      "allocation",
+      "refund",
+      "credits"
+    ],
+    "granted": [
+      "holder",
+      "sale"
+    ],
+    "noGrant": [
+      "exampleSeat1",
+      "exampleSeat2"
+    ],
+    "publicDecryption": false
+  },
+  "scope": "One read-only simulation with a bundled input. The probe checked the last seat, settlement, claim and permissions on four fields. No deployment, transaction or decryption. The sample label and local amounts are not verified by the replay."
+}

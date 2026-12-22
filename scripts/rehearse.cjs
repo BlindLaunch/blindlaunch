@@ -2362,6 +2362,102 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
     assert.equal(c.decryptions, 0);
   });
+  it("rehearses the selected guided example without the wallet and clears stale results", async () => {
+    const c = await client(0, origin + "/#testnet", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 720 });
+    const probe = require("../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json");
+    const samples = require("../fixtures/guided.json");
+    const panel = page.locator(".guided-check");
+    const run = panel.locator("button");
+    const result = panel.locator(".guided-result");
+    const choices = page.locator(".split-choices button");
+    const calls = [];
+    let wrongRuntime = false;
+    let pause = false;
+    let waiting = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      const data = {
+        eth_chainId: "0x61",
+        eth_getBlockByNumber: { number: "0x42", hash: "0x" + "ab".repeat(32) },
+        eth_call: wrongRuntime ? "0x00" : probe.deployedBytecode,
+      };
+      assert.ok(Object.hasOwn(data, method));
+      if (method === "eth_call") {
+        assert.equal(params[1], "0x42");
+        assert.equal(params[0].value, "0x0");
+        calls.push(
+          ethers.keccak256(ethers.concat([params[0].from, params[0].data])),
+        );
+        if (pause) {
+          waiting.resolve();
+          await gate.promise;
+        }
+      }
+      await route.fulfill({
+        json: { id, jsonrpc: "2.0", result: data[method] },
+      });
+    });
+    await page.locator(".jump-to-trial").click();
+    assert.ok(
+      await choices.nth(1).evaluate((el) => el === document.activeElement),
+    );
+    await choices.first().click();
+    assert.equal(calls.length, 0);
+    await run.click();
+    await result.waitFor();
+    assert.deepEqual(calls, [samples[0].inputHash]);
+    await result.locator("summary").click();
+    assert.match(await result.innerText(), /Public decryption/);
+    const href = await result.locator("[download]").getAttribute("href");
+    const report = JSON.parse(decodeURIComponent(href.split(",")[1]));
+    assert.equal(report.sampleBid, 900);
+    assert.equal(report.inputHash, calls[0]);
+    assert.equal(report.checkedAccess.fields.length, 4);
+    assert.equal(report.checkedAccess.publicDecryption, false);
+    assert.equal(report.block, 66);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await choices.last().click();
+    assert.equal(await result.count(), 0);
+    wrongRuntime = true;
+    await run.click();
+    await panel.locator(".guided-error").waitFor();
+    assert.equal(await result.count(), 0);
+    wrongRuntime = false;
+    pause = true;
+    await run.click();
+    await waiting.promise;
+    await run.click();
+    assert.match(await run.innerText(), /Rehearse on testnet/);
+    assert.equal(await panel.locator("[download]").count(), 0);
+    waiting = Promise.withResolvers();
+    await run.click();
+    await waiting.promise;
+    await choices.nth(1).click();
+    pause = false;
+    await run.click();
+    await result.waitFor();
+    gate.resolve();
+    assert.deepEqual(
+      calls,
+      [0, 2, 2, 2, 1].map((i) => samples[i].inputHash),
+    );
+    assert.match(
+      await result.locator("[download]").getAttribute("download"),
+      /1800-66/,
+    );
+    await page.getByRole("button", { name: /Three wallets/ }).click();
+    assert.equal(await panel.count(), 0);
+    assert.equal(c.requests, 0);
+    assert.equal(c.writes, 0);
+    assert.equal(c.decryptions, 0);
+  });
   it("keeps sample changes offline, accepts same-site invitations and rejects unrelated links", async () => {
     const c = await client(0, origin + "/#testnet", true);
     const page = c.page;

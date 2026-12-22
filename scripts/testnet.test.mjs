@@ -4,6 +4,10 @@ import { estimateWithoutWallet, walletQuote } from "../src/deployment.mts";
 import guided from "../src/guidedBuild.mts";
 import standard from "../src/saleBuild.mts";
 import { ensureTestnet } from "../src/testnet.mts";
+import { rehearseGuided } from "../src/guidedReplay.mts";
+import { concat, keccak256 } from "ethers";
+import samples from "../fixtures/guided.json" with { type: "json" };
+import probe from "../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json" with { type: "json" };
 
 function simulate({
   chain = "0x1",
@@ -107,6 +111,76 @@ function node(t, override = () => undefined) {
   });
   return requests;
 }
+test("guided presets run distinct read-only calls and confirm the pinned block", async (t) => {
+  const requests = node(t, (method) =>
+    method === "eth_call" ? probe.deployedBytecode : undefined,
+  );
+  assert.deepEqual(
+    samples.map((s) => s.bid),
+    [900, 1800, 3000],
+  );
+  assert.equal(new Set(samples.map((s) => s.inputHash)).size, 3);
+  for (const sample of samples) {
+    const report = await rehearseGuided(
+      sample.bid,
+      new AbortController().signal,
+    );
+    const log = requests.splice(0);
+    assert.deepEqual(
+      log.map((r) => r.method),
+      [
+        "eth_chainId",
+        "eth_getBlockByNumber",
+        "eth_call",
+        "eth_getBlockByNumber",
+      ],
+    );
+    const [tx, block] = log[2].params;
+    assert.deepEqual(Object.keys(tx).sort(), ["data", "from", "value"]);
+    assert.equal(tx.value, "0x0");
+    assert.equal(tx.from, sample.from);
+    assert.ok(tx.data.startsWith(probe.bytecode));
+    assert.equal(keccak256(concat([tx.from, tx.data])), sample.inputHash);
+    assert.equal(block, "0x42");
+    assert.deepEqual(log[3].params, ["0x42", false]);
+    assert.equal(report.inputHash, sample.inputHash);
+    assert.equal(report.sampleBid, sample.bid);
+    assert.equal(report.blockHash, hash);
+    assert.equal(report.saleRuntimeHash, keccak256(guided.deployedBytecode));
+    assert.equal(report.block, 66);
+    assert.equal(report.chainId, 97);
+  }
+});
+test("guided replay rejects arbitrary input or a cancelled task before contacting the node", async (t) => {
+  const requests = node(t);
+  await assert.rejects(
+    rehearseGuided(901, new AbortController().signal),
+    /SAMPLE/,
+  );
+  await assert.rejects(rehearseGuided(1800, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+  assert.equal(requests.length, 0);
+});
+test("guided replay rejects an unrelated runtime", async (t) => {
+  const requests = node(t);
+  await assert.rejects(
+    rehearseGuided(900, new AbortController().signal),
+    /RUNTIME/,
+  );
+  assert.equal(requests.filter((r) => r.method === "eth_call").length, 1);
+});
+test("guided replay rejects a changed block after a successful call", async (t) => {
+  node(t, (method, params) => {
+    if (method === "eth_call") return probe.deployedBytecode;
+    if (method === "eth_getBlockByNumber" && params[0] === "0x42")
+      return { number: "0x42", hash: "0x" + "fe".repeat(32) };
+  });
+  await assert.rejects(
+    rehearseGuided(3000, new AbortController().signal),
+    /REORG/,
+  );
+});
 test("a public fee pins both deployment simulations and rechecks the same block without an account", async (t) => {
   const requests = node(t);
   for (const [flag, build] of [

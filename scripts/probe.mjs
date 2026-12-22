@@ -8,6 +8,8 @@ import {
   getAddress,
   getCreateAddress,
   hexlify,
+  concat,
+  keccak256,
   randomBytes,
   JsonRpcProvider,
   VoidSigner,
@@ -17,6 +19,7 @@ import { ZamaSDK, MemoryStorage } from "@zama-fhe/sdk";
 import { createConfig } from "@zama-fhe/sdk/ethers";
 import { bscTestnet, node } from "@zama-fhe/sdk/node";
 const guided = process.argv.includes("--guided");
+const samples = guided && process.argv.includes("--samples");
 const paired = process.argv.includes("--paired");
 if (guided && paired) throw Error("Select one experiment");
 const name = guided ? "GuidedCallProbe" : "CallProbe";
@@ -54,8 +57,11 @@ try {
     throw Error("Wrong network");
   const handles = [],
     proofs = [];
+  const records = [];
   for (const amount of guided
-    ? [1800n]
+    ? samples
+      ? [900n, 1800n, 3000n]
+      : [1800n]
     : (paired ? comparison : fixtures).map(BigInt)) {
     const { encryptedValues, inputProof } = await sdk.encrypt({
       values: [{ value: amount, type: "euint32" }],
@@ -67,17 +73,36 @@ try {
     handles.push(encryptedValues[0]);
     proofs.push(inputProof);
     console.log("Testnet encrypted input proof", handles.length, "prepared");
+    if (guided) {
+      const handle = encryptedValues[0];
+      const { data } = await new ContractFactory(
+        abi,
+        bytecode,
+      ).getDeployTransaction(handle, inputProof);
+      if ((await provider.call({ from, data })) !== deployedBytecode)
+        throw Error("Unexpected call result");
+      records.push({
+        bid: Number(amount),
+        from,
+        handle,
+        proof: inputProof,
+        inputHash: keccak256(concat([from, data])),
+      });
+      console.log(
+        "Guided claim and four field permissions passed in eth_call.",
+      );
+    }
   }
   if (guided) {
-    const { data } = await new ContractFactory(
-      abi,
-      bytecode,
-    ).getDeployTransaction(handles[0], proofs[0]);
-    if ((await provider.call({ from, data })) !== deployedBytecode)
-      throw Error("Unexpected call result");
-    console.log(
-      "Guided round passed with two examples and one claim. No persistent state or decryption.",
-    );
+    if (samples) {
+      await mkdir("output", { recursive: true });
+      const file = "output/guided-" + Date.now() + ".json";
+      await writeFile(file, JSON.stringify(records, null, 2) + "\n", {
+        flag: "wx",
+      });
+      console.log("Checked public examples saved to", file);
+    }
+    console.log("No persistent state or decryption.");
   } else {
     const log = await checkRound(
       { from, handles, proofs },

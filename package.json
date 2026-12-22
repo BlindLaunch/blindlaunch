@@ -18,6 +18,7 @@
     "check:testnet": "npm run compile && node scripts/check-testnet.mjs",
     "probe": "npm run compile && node scripts/probe.mjs",
     "probe:guided": "npm run compile && node scripts/probe.mjs --guided",
+    "replay:guided": "npm run compile && node scripts/guided-replay.mjs",
     "replay": "npm run compile && node scripts/replay.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

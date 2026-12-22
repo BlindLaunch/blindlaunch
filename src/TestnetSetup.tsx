@@ -12,6 +12,7 @@ import {
   FileCheck2,
   LockKeyhole,
   LogOut,
+  Play,
   RefreshCw,
   ShieldCheck,
   UserRound,
@@ -26,6 +27,7 @@ import { short, fmt } from "./model";
 import { allocate, examples } from "./allocation.mts";
 import Orbit from "./Orbit";
 import PublicRoundPanel from "./PublicRoundPanel";
+import GuidedCheck from "./GuidedCheck";
 
 type Sale = ReturnType<typeof useSale>;
 type Translate = (en: string, zh: string) => string;
@@ -378,14 +380,14 @@ export function RoundClock({
   );
 }
 
-function SampleSplit({ t }: { t: Translate }) {
+function SampleSplit({ t, available }: { t: Translate; available: boolean }) {
   const [bid, setBid] = useState(examples[0][2]);
   const { allocation, refund } = allocate([examples[0][0], examples[0][1], bid])
     .orders[2];
   return (
-    <div className="split-trial">
+    <div className="split-trial" id="guided-trial">
       <div className="split-choices">
-        <b>{t("Sample bid", "示例试算")}</b>
+        <b>{t("Local preview", "本地试算")}</b>
         <div role="group" aria-label={t("Sample credits", "试算积分")}>
           {[900, 1800, 3000].map((v) => (
             <button key={v} aria-pressed={v === bid} onClick={() => setBid(v)}>
@@ -408,6 +410,7 @@ function SampleSplit({ t }: { t: Translate }) {
           </b>
         </span>
       </div>
+      {available && <GuidedCheck key={bid} bid={bid} t={t} />}
     </div>
   );
 }
@@ -463,7 +466,7 @@ function Preview({ s, t }: Props) {
           );
         })}
         {s.guided ? (
-          <SampleSplit t={t} />
+          <SampleSplit t={t} available={!s.wallet && !s.busy && !s.tx} />
         ) : (
           <p className="preview-note">
             {t(
@@ -513,6 +516,25 @@ export default function TestnetSetup({
               BSC · 97
             </span>
           </div>
+          {guided && !wallet && !busy && !s.tx && (
+            <button
+              className="jump-to-trial"
+              type="button"
+              onClick={() => {
+                const trial = document.getElementById("guided-trial");
+                trial
+                  ?.querySelector<HTMLButtonElement>(
+                    ".split-choices [aria-pressed=true]",
+                  )
+                  ?.focus({ preventScroll: true });
+                trial?.scrollIntoView({ block: "center" });
+              }}
+            >
+              <Play />
+              {t("Rehearse without a wallet", "免钱包演练")}
+              <ArrowRight />
+            </button>
+          )}
           <ol className="setup-steps">
             {[
               t("Connect", "连接钱包"),
