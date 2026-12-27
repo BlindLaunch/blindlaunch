@@ -8,6 +8,7 @@ import {
   Columns2,
   ArrowUpRight,
   ChevronRight,
+  ChevronDown,
   CircleHelp,
   Clock3,
   Eye,
@@ -41,7 +42,7 @@ import Invitation from "./Invitation";
 import { usePublicRound } from "./usePublicRound";
 import TransactionList from "./TransactionList";
 import AllocationLab from "./AllocationLab";
-import { examples } from "./allocation.mts";
+import { allocate, examples } from "./allocation.mts";
 import { exampleName } from "./fillRange.mts";
 import { useWalletPicker } from "./WalletPicker";
 import TestnetSetup, { AccountDialog, PendingLink } from "./TestnetSetup";
@@ -60,9 +61,10 @@ import {
 import "./round.css";
 import { useSale } from "./useSale";
 import { fmt, short } from "./model";
-import { DemoMath } from "./DemoMath";
+import { DemoMath, SplitReason } from "./DemoMath";
 import { rehearsalQuery } from "./guidedUrl.mts";
 import "./demo.css";
+import "./onboarding.css";
 
 const ReadOnly = React.lazy(() => import("./ReadOnly"));
 function Root() {
@@ -142,6 +144,15 @@ function App({
   const trace = page === "trace";
   const review = useReview(compare || trace);
   const lab = verify || compare || trace;
+  const checks = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (e: PointerEvent) => {
+      if (checks.current && !checks.current.contains(e.target as Node))
+        checks.current.open = false;
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   const openLink = review.openLink;
   useEffect(() => {
     if (s.live) return;
@@ -179,6 +190,7 @@ function App({
     return () => window.removeEventListener("hashchange", followView);
   });
   function choose(mode: Page) {
+    if (checks.current) checks.current.open = false;
     setPage(mode);
     s.toggle(mode === "testnet");
     history.replaceState(
@@ -318,6 +330,25 @@ function App({
   };
   const demoNames = ["0xA7D2…E91B", "0x03F4…67CA", self];
   const action = s.action;
+  const nextTask = s.tx
+    ? t("Check confirmation", "核对交易确认")
+    : s.stale
+      ? t("Refresh round", "刷新本轮状态")
+      : !c
+        ? t("Check round", "核对轮次")
+        : action === "join"
+          ? t("Place a private bid", "提交加密认购")
+          : action === "waiting"
+            ? t("Wait for bids", "等待其他人认购")
+            : action === "settle"
+              ? t("Settle round", "结算本轮")
+              : action === "claim"
+                ? t("Claim your share", "领取份额和退款")
+                : action === "reveal"
+                  ? t("Open your receipt", "解密你的回执")
+                  : action === "done"
+                    ? t("Your receipt", "你的私密回执")
+                    : t("Round closed", "本轮已结束");
   const promptTitle: Partial<Record<typeof action, string>> = {
     waiting: t("Bid submitted", "认购已提交"),
     settle:
@@ -410,8 +441,8 @@ function App({
               onClick={() => choose("simulation")}
             >
               <OrbitIcon />
-              <span>{t("Simulation", "本地演示")}</span>
-              <span className="compact-mode">{t("Demo", "演示")}</span>
+              <span>{t("Try a bid", "模拟认购")}</span>
+              <span className="compact-mode">{t("Try a bid", "模拟认购")}</span>
             </button>
             <button
               className={compare ? "selected" : ""}
@@ -420,30 +451,8 @@ function App({
               onClick={() => choose("compare")}
             >
               <Columns2 />
-              <span>{t("Why privacy?", "隐私对照")}</span>
-              <span className="compact-mode">{t("Compare", "对照")}</span>
-            </button>
-            <button
-              className={trace ? "selected" : ""}
-              disabled={!!s.busy}
-              aria-pressed={page === "trace"}
-              onClick={() => choose("trace")}
-            >
-              <Activity />
-              <span>{t("Access & gas", "权限与 Gas")}</span>
-              <span className="compact-mode">{t("Gas", "权限")}</span>
-            </button>
-            <button
-              className={verify ? "selected" : ""}
-              disabled={!!s.busy}
-              aria-pressed={verify}
-              onClick={() => {
-                if (!verify) choose(demoRound === "B" ? "verify-b" : "verify");
-              }}
-            >
-              <Fingerprint />
-              <span>{t("Verify FHE", "加密实测")}</span>
-              <span className="compact-mode">{t("Verify", "验证")}</span>
+              <span>{t("Why privacy?", "为什么保密")}</span>
+              <span className="compact-mode">{t("Compare", "隐私对照")}</span>
             </button>
             <button
               disabled={!!s.busy}
@@ -455,27 +464,50 @@ function App({
               {t("Testnet", "测试网")}
             </button>
           </div>
-          <span className="notice">
-            {compare || trace
-              ? t(
-                  "Two public examples · no wallet needed",
-                  "两组公开样例 · 无需钱包",
-                )
-              : verify
-                ? t(
-                    "BSC Testnet · no wallet needed",
-                    "BSC 测试网只读验证 · 无需钱包",
-                  )
-                : s.live
-                  ? t(
-                      "BNB Smart Chain · test assets only",
-                      "BNB 智能链 · 仅限测试资产",
-                    )
-                  : t(
-                      "Sample data · no wallet or real funds",
-                      "示例数据 · 无需钱包，不涉及真实资金",
-                    )}
-          </span>
+          <details
+            ref={checks}
+            className={"check-menu" + (trace || verify ? " current" : "")}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector("summary")?.focus();
+            }}
+            onBlur={(e) => {
+              if (
+                e.relatedTarget &&
+                !e.currentTarget.contains(e.relatedTarget as Node)
+              )
+                e.currentTarget.open = false;
+            }}
+          >
+            <summary>
+              <ShieldCheck />
+              <span>{t("Technical checks", "技术验证")}</span>
+              <span className="compact-mode">{t("Checks", "验证")}</span>
+              <ChevronDown />
+            </summary>
+            <div>
+              <button
+                disabled={!!s.busy}
+                aria-pressed={verify}
+                onClick={() => {
+                  if (verify) checks.current!.open = false;
+                  else choose(demoRound === "B" ? "verify-b" : "verify");
+                }}
+              >
+                <Fingerprint />
+                {t("Verify FHE", "加密实测")}
+              </button>
+              <button
+                disabled={!!s.busy}
+                aria-pressed={trace}
+                onClick={() => choose("trace")}
+              >
+                <Activity />
+                {t("Access & gas", "权限与 Gas")}
+              </button>
+            </div>
+          </details>
         </div>
         <Verifier
           t={t}
@@ -543,15 +575,17 @@ function App({
                 <div className="description">
                   <div className="kicker">
                     <span className="dot" />
-                    {s.live && s.stale
-                      ? t("UPDATE NEEDED", "待刷新")
-                      : s.settled
-                        ? t("SETTLED", "已结算")
-                        : s.closed
-                          ? t("READY TO SETTLE", "待结算")
-                          : s.live && !c
-                            ? t("BSC TESTNET", "BSC 测试网")
-                            : t("OPEN FOR BIDS", "认购开放中")}
+                    {!s.live
+                      ? t("NOVA · NO WALLET", "NOVA · 无需钱包")
+                      : s.stale
+                        ? t("UPDATE NEEDED", "待刷新")
+                        : s.settled
+                          ? t("SETTLED", "已结算")
+                          : s.closed
+                            ? t("READY TO SETTLE", "待结算")
+                            : s.live && !c
+                              ? t("BSC TESTNET", "BSC 测试网")
+                              : t("OPEN FOR BIDS", "认购开放中")}
                     <span className="rule" />{" "}
                     <span>
                       {s.live && s.guided
@@ -566,36 +600,41 @@ function App({
                             : t("CUSTOM SAMPLE", "自选样例")}
                     </span>
                   </div>
-                  <h1>
-                    Nova Protocol <b>NOVA</b>
-                  </h1>
+                  {s.live ? (
+                    <h1>
+                      {nextTask} <b>NOVA</b>
+                    </h1>
+                  ) : (
+                    <h1 className="bid-headline">
+                      {receipt ? (
+                        <>
+                          {t("You got ", "你分到 ")}
+                          <span>{fmt(receipt.allocation)} NOVA</span>
+                        </>
+                      ) : (
+                        <>
+                          {t("Token sale, ", "新币认购，")}
+                          <span>{t("private bids", "金额保密")}</span>
+                        </>
+                      )}
+                    </h1>
+                  )}
                   {!s.live && (
                     <p>
                       {receipt
                         ? t(
-                            "Your fill is private. The seat list is public.",
-                            "回执显示你的份额，公开认购簿隐藏金额。",
+                            `You requested ${fmt(receipt.bid)} NOVA. You spent ${fmt(receipt.allocation)} credits and got ${fmt(receipt.refund)} back.`,
+                            `你申请了 ${fmt(receipt.bid)} 份，实际使用 ${fmt(receipt.allocation)} 积分，退回 ${fmt(receipt.refund)} 积分。`,
                           )
                         : s.joined
                           ? t(
-                              "Three sealed bids. One rule for all three seats.",
-                              "三笔认购已密封，三个席位按同一规则分配。",
+                              "You took the last seat. Follow the steps below to see your allocation and refund.",
+                              "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "Two bids are sealed. Take the last seat.",
-                              "前两席金额保密，最后一席留给你。",
+                              "Bid amounts stay hidden from other buyers. Pick a quantity to see how many NOVA you get and how many credits come back.",
+                              "参与者看不到彼此的认购金额。选个数量，看看能分到多少 NOVA、退回多少积分。",
                             )}
-                      {!s.joined && (
-                        <a
-                          className="home-rehearsal"
-                          href={rehearsalQuery}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {t("Rehearse without a wallet", "免钱包演练")}{" "}
-                          <ArrowUpRight />
-                        </a>
-                      )}
                     </p>
                   )}
                   <div className="stats">
@@ -612,7 +651,7 @@ function App({
                       </strong>
                     </div>
                     <div>
-                      <small>{t("Seats filled", "认购席位")}</small>
+                      <small>{t("Seats filled", "已参与")}</small>
                       <strong>
                         {s.live && !c ? "–" : s.players.length} <em>/ 3</em>
                       </strong>
@@ -639,14 +678,16 @@ function App({
                               ? t("My allocation", "我的分配")
                               : s.live && s.closed
                                 ? t("Settlement", "本轮结算")
-                                : t("My bid", "我的认购")}
+                                : !s.live && preview
+                                  ? t("How many NOVA?", "你想认购多少份？")
+                                  : t("My bid", "我的认购")}
                     </h2>
                     <span className="pill">
                       <LockKeyhole />
-                      {s.live ? "Zama FHE" : t("Simulation", "模拟环境")}
+                      {s.live ? "Zama FHE" : t("Demo", "模拟")}
                     </span>
                   </div>
-                  {(!s.live || (c && (s.joined || !s.closed))) && (
+                  {(!s.live ? !preview : c && (s.joined || !s.closed)) && (
                     <Progress labels={steps} step={step} />
                   )}
                   {s.tx ? (
@@ -670,10 +711,13 @@ function App({
                     <div className="form">
                       <div className="between">
                         <label htmlFor="amount">
-                          {t("Bid amount", "认购金额")}
+                          {s.live
+                            ? t("Bid amount", "认购金额")
+                            : t("Your bid", "填写或选择数量")}
                         </label>
                         <span>
-                          {t("Available", "可用")} <b>3,000</b>
+                          {t("Available", "可用")} <b>3,000</b>{" "}
+                          {t("credits", "积分")}
                         </span>
                       </div>
                       <div className={"amount" + (s.valid ? "" : " invalid")}>
@@ -689,27 +733,48 @@ function App({
                           aria-invalid={!s.valid}
                         />
                         <span>
-                          <span className="coin">C</span>
-                          {t("Credits", "测试积分")}
+                          {s.live ? (
+                            <>
+                              <span className="coin">C</span>
+                              {t("Credits", "测试积分")}
+                            </>
+                          ) : (
+                            "NOVA"
+                          )}
                         </span>
                       </div>
                       <div className="quick">
-                        {[25, 50, 75, 100].map((n) => (
+                        {(s.live
+                          ? [750, 1500, 2250, 3000]
+                          : [600, 900, 1800, 3000]
+                        ).map((n) => (
                           <button
                             key={n}
                             disabled={!!s.busy}
-                            onClick={() => s.setInput(String(n * 30))}
-                            className={s.amount === n * 30 ? "picked" : ""}
+                            onClick={() => s.setInput(String(n))}
+                            aria-pressed={s.amount === n}
+                            className={s.amount === n ? "picked" : ""}
                           >
-                            {n === 100 ? "MAX" : n + "%"}
+                            {s.live
+                              ? n === 3000
+                                ? "MAX"
+                                : n / 30 + "%"
+                              : fmt(n)}
                           </button>
                         ))}
                       </div>
                       <div className="between estimate">
                         {s.valid ? (
                           <>
-                            <span>{t("Requested", "申请份额")}</span>
-                            <b>{fmt(s.amount)} NOVA</b>
+                            <span>
+                              {s.live
+                                ? t("Requested", "申请份额")
+                                : t("Bid cost before refunds", "认购所需积分")}
+                            </span>
+                            <b>
+                              {fmt(s.amount)}{" "}
+                              {s.live ? "NOVA" : t("credits", "积分")}
+                            </b>
                           </>
                         ) : (
                           <span role="alert">
@@ -749,6 +814,11 @@ function App({
                         {fmt(receipt.allocation)} <em>NOVA</em>
                       </strong>
                       <FillBreakdown t={t} s={s} />
+                      {!s.live && (
+                        <p className="split-reason">
+                          <SplitReason result={allocate(s.sample)} t={t} />
+                        </p>
+                      )}
                       <div className="between">
                         {t("Available after claim", "领取后可用积分")}
                         <b>{fmt(receipt.credits)}</b>
@@ -779,7 +849,11 @@ function App({
                   {!s.bidPhase && !s.readStep && (
                     <div
                       className={
-                        !s.live && preview ? "demo-actions" : "single-action"
+                        !s.live && preview
+                          ? "demo-actions"
+                          : canExplain
+                            ? "receipt-actions"
+                            : "single-action"
                       }
                     >
                       {!s.live && preview && (
@@ -792,7 +866,19 @@ function App({
                           }}
                         >
                           <Zap />
-                          {t("Instant receipt", "一键看回执")}
+                          {t("See my allocation", "模拟认购，看结果")}
+                        </button>
+                      )}
+                      {canExplain && (
+                        <button
+                          className="to-testnet"
+                          onClick={() => goTop("testnet")}
+                        >
+                          <Wallet />
+                          {s.addr
+                            ? t("Return to my round", "返回我的测试轮次")
+                            : t("Try with a wallet", "去测试网认购")}
+                          <ArrowRight />
                         </button>
                       )}
                       {/* A press that starts on Refresh must never finish on Submit
@@ -912,7 +998,9 @@ function App({
                     <h2 id="book-heading">
                       {showMath
                         ? t("Sample math", "模拟分配明细")
-                        : t("Public order book", "公开认购簿")}
+                        : s.live
+                          ? t("Public order book", "公开认购簿")
+                          : t("What others see", "别人看得到什么？")}
                     </h2>
                     {canExplain ? (
                       <button
@@ -1046,8 +1134,8 @@ function App({
                         <div className="demo-privacy">
                           <LockKeyhole />
                           {t(
-                            "Seats and timing are public. Bid sizes stay hidden.",
-                            "席位与参与时间公开，认购金额保密。",
+                            "Later bidders see occupied seats, but not earlier amounts.",
+                            "后来者能看到已占席位，无法直接查看前面的人认购了多少。",
                           )}
                         </div>
                       )}
@@ -1059,14 +1147,14 @@ function App({
                         <span>
                           <b>
                             {t(
-                              "Which round would you take?",
-                              "最后一席，你选哪一轮？",
+                              "Why hide the amounts?",
+                              "公开认购额，谁会占优势？",
                             )}
                           </b>
                           <small>
                             {t(
-                              "Pick A or B, then check both without a wallet",
-                              "先选 A 或 B，再免签名复核两轮",
+                              "Compare the last seat in two token sales",
+                              "对比两轮发行，看看最后一位能怎么选",
                             )}
                           </small>
                         </span>
@@ -1082,6 +1170,20 @@ function App({
                     )}
                     <ChevronRight />
                   </button>
+                  {!s.live && !s.joined && (
+                    <a
+                      className="home-rehearsal"
+                      href={rehearsalQuery}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t(
+                        "Test encryption without a wallet",
+                        "免钱包验证加密效果",
+                      )}
+                      <ArrowUpRight />
+                    </a>
+                  )}
                 </section>
               </div>
             </>

@@ -28,8 +28,8 @@ export function SplitReason({
                 `两笔较小认购已满足，剩余 ${fmt(cap)} 份分给最大一笔认购。`,
               )
             : t(
-                `The smallest bid is filled. The other two seats split ${fmt(remaining)} NOVA and get ${fmt(cap)} each.`,
-                `先满足最小一笔认购，剩余 ${fmt(remaining)} 份由两席均分，每席 ${fmt(cap)} 份。`,
+                `The smallest bid takes ${fmt(supply - remaining)} NOVA. The other two split the remaining ${fmt(remaining)}, getting ${fmt(cap)} each.`,
+                `先给认购最少的人 ${fmt(supply - remaining)} 份，剩下 ${fmt(remaining)} 份由另外两人均分，每人 ${fmt(cap)} 份。`,
               )}
       {participants > 0 &&
         unissued > 0 &&

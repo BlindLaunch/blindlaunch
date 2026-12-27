@@ -395,6 +395,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const observer = await client(0, origin, true);
     const { page } = observer;
     const button = (name) => page.getByRole("button", { name, exact: true });
+    await page.locator(".check-menu summary").click();
     await button("Access & gas").click();
     const source = page.locator(".trace-source");
     const saved = await source.innerText();
@@ -850,7 +851,8 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await first;
     await page.locator(".probe-links button").first().click();
     await page.locator(".instant").waitFor();
-    await page.locator(".modes button").nth(3).click();
+    await page.locator(".check-menu summary").click();
+    await page.getByRole("button", { name: "Verify FHE" }).click();
     await page.waitForTimeout(450);
     assert.deepEqual(net.methods, ["eth_chainId"]);
     assert.equal(
@@ -1324,6 +1326,48 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(count, requests.length);
     assert.equal(c.requests, 0);
     assert.equal(c.writes, 0);
+  });
+
+  it("explains each demo fill and moves to wallet setup only on request", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.locator(".lang").click();
+    await page
+      .locator(".bid-headline")
+      .filter({ hasText: "新币认购" })
+      .waitFor();
+    assert.equal(await page.locator(".check-menu button:visible").count(), 0);
+    await page.locator(".check-menu summary").click();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".check-menu[open]").count(), 0);
+    for (const [request, fill] of [
+      ["900", "900"],
+      ["1,800", "1,200"],
+    ]) {
+      await page.locator(".quick button").filter({ hasText: request }).click();
+      await page.locator(".instant").click();
+      assert.ok(
+        (await page.locator(".bid-headline").innerText()).includes(fill),
+      );
+      assert.match(await page.locator(".description p").innerText(), /退回/);
+      assert.match(
+        await page.locator(".results .split-reason").innerText(),
+        /份/,
+      );
+      if (request === "900") await click(c, "再试一次");
+    }
+    await page.locator(".to-testnet").click();
+    await page
+      .locator(".setup-next")
+      .filter({ hasText: "连接测试钱包" })
+      .waitFor();
+    assert.equal(await page.locator(".results,.demo-math").count(), 0);
+    await page.locator(".round-kind button").last().click();
+    assert.match(await page.locator(".setup-purpose").innerText(), /邀请/);
+    await page.locator(".modes button").first().click();
+    assert.match(await page.locator(".bid-headline").innerText(), /1,200 NOVA/);
+    assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
   });
 
   it("matches an instant receipt to a full local round and hides the sample math again", async () => {
@@ -2648,6 +2692,8 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       );
     }
     assert.notEqual(txs[0].from, txs[1].from);
+    await page.locator(".bt-continue").click();
+    await page.locator(".setup-panel:focus").waitFor();
     assert.equal(c.requests + c.writes + c.seals + c.decryptions, 0);
     assert.equal(
       await page.locator(".deploy-quote,.guided-result,.tx-list").count(),

@@ -219,8 +219,8 @@ export default function BrowserCheck({
             <div className="bt-result">
               <p>
                 {t(
-                  "This browser generated a new proof for 1,800 credits. Settlement, claim and permission checks passed in simulation. Wallet decryption remains untested.",
-                  "本浏览器已为 1,800 积分生成新证明，结算、领取与权限模拟均通过。尚未测试钱包解密。",
+                  "This browser encrypted the 1,800-credit sample. The simulation passed. No bid was submitted and wallet decryption is still untested.",
+                  "浏览器已加密 1,800 积分样例，模拟通过。你还没有提交这笔认购，也没有用钱包解密。",
                 )}
               </p>
               <a
@@ -270,29 +270,46 @@ export default function BrowserCheck({
           )}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={active ? cancel : start}
-        disabled={disabled}
-        className="bt-action"
-      >
-        {active ? (
-          <>
-            <X />
-            {t("Cancel", "取消")}
-            <span aria-hidden="true">{seconds}s</span>
-          </>
-        ) : passed ? (
-          <>
-            <RefreshCw />
-            {t("Run again", "再测一次")}
-          </>
-        ) : failed ? (
-          t("Retry check", "重试自检")
-        ) : (
-          t("Test this browser", "开始自检")
+      <div className="bt-actions">
+        {passed && (
+          <button
+            className="bt-continue"
+            disabled={disabled}
+            type="button"
+            onClick={() => {
+              const target =
+                document.querySelector<HTMLElement>(".setup-panel");
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: "start" });
+            }}
+          >
+            {t("Back to wallet steps", "返回钱包操作区")}
+          </button>
         )}
-      </button>
+        <button
+          type="button"
+          onClick={active ? cancel : start}
+          disabled={disabled}
+          className="bt-action"
+        >
+          {active ? (
+            <>
+              <X />
+              {t("Cancel", "取消")}
+              <span aria-hidden="true">{seconds}s</span>
+            </>
+          ) : passed ? (
+            <>
+              <RefreshCw />
+              {t("Run again", "再测一次")}
+            </>
+          ) : failed ? (
+            t("Retry check", "重试自检")
+          ) : (
+            t("Test this browser", "开始自检")
+          )}
+        </button>
+      </div>
     </section>
   );
 }

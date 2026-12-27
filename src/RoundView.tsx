@@ -410,8 +410,8 @@ export function RoundHint({ s, t }: Props) {
       <div className="round-hint">
         <LockKeyhole />
         {t(
-          "Last seat open to anyone. Bid before sharing.",
-          "最后一席对所有人开放，请先认购再分享。",
+          "Use test credits. Bid before sharing the open seat. The transaction sends 0 tBNB plus gas.",
+          "用测试积分认购，转账金额应为 0 tBNB，另付测试网 Gas。最后一席对外开放，请先认购再分享。",
         )}
       </div>
     );

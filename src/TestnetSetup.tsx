@@ -498,7 +498,7 @@ function SampleSplit({ t, available }: { t: Translate; available: boolean }) {
   return (
     <div className="split-trial" id="guided-trial">
       <div className="split-choices">
-        <b>{t("Local preview", "本地试算")}</b>
+        <b>{t("Preview only", "仅供试算")}</b>
         <div role="group" aria-label={t("Sample credits", "试算积分")}>
           {[900, 1800, 3000].map((v) => (
             <button key={v} aria-pressed={v === bid} onClick={() => setBid(v)}>
@@ -521,6 +521,12 @@ function SampleSplit({ t, available }: { t: Translate; available: boolean }) {
           </b>
         </span>
       </div>
+      <p className="sample-boundary">
+        {t(
+          "These examples never set your wallet bid.",
+          "这里只演示怎么分。上链认购时需另外输入金额。",
+        )}
+      </p>
       {available && <GuidedCheck key={bid} bid={bid} t={t} />}
     </div>
   );
@@ -532,7 +538,7 @@ function Preview({ s, t }: Props) {
         <Orbit />
         <div className="kicker">
           <span className="dot" />
-          {t("ROUND PREVIEW", "轮次预览")}
+          {t("SAMPLE SALE · TEST CREDITS", "模拟发行 · 仅用测试积分")}
         </div>
         <h2>Nova Protocol</h2>
         <div className="nova-facts">
@@ -618,16 +624,32 @@ export default function TestnetSetup({
   ];
   return (
     <>
-      {!s.tx && <BrowserCheck t={t} disabled={!!busy} />}
       <div className="setup-grid">
-        <section className="panel bid setup-panel">
+        <section
+          className="panel bid setup-panel"
+          tabIndex={-1}
+          aria-labelledby="setup-title"
+        >
           <div className="title">
-            <h1>{t("Create a test round", "创建测试轮次")}</h1>
+            <h1 id="setup-title">
+              {t("Try a private token sale", "用测试钱包体验私密认购")}
+            </h1>
             <span className="network-chip">
               <span className="dot" />
               BSC · 97
             </span>
           </div>
+          <p className="setup-purpose">
+            {guided
+              ? t(
+                  "Create a test sale with two example bids. Take the last seat, then open your private receipt to see your share and refund.",
+                  "先创建一轮模拟发行，前两席已有样例。你用测试积分认购最后一席，再解密查看分到的 NOVA 和退回的积分。",
+                )
+              : t(
+                  "Create a test sale and invite two other wallets. Each bidder submits a private amount and can open their own receipt.",
+                  "创建一轮模拟发行，邀请另外两个钱包。每人单独加密认购，最后用自己的钱包查看分配和退款。",
+                )}
+          </p>
           {guided && !wallet && !busy && !s.tx && (
             <button
               className="jump-to-trial"
@@ -686,8 +708,8 @@ export default function TestnetSetup({
           <p className="round-rule">
             {guided
               ? t(
-                  "Confirm four transactions, then sign to decrypt. The last seat is public. Bid within 10 minutes of deployment, before sharing the link.",
-                  "部署、认购、结算、领取各确认一次，最后签名解密。最后一席对外开放，请在部署后 10 分钟内完成认购，再分享链接。",
+                  "4 transactions (deploy, bid, settle, claim) and a signature to decrypt. The last seat is open to anyone. Bid within 10 minutes of deployment before sharing.",
+                  "4 笔交易（部署、认购、结算、领取），再签名解密。最后一席对外开放，部署后 10 分钟内先认购，再分享。",
                 )
               : t(
                   "The first bid starts a 10-minute window. Anyone can settle when all three seats fill or time runs out.",
@@ -710,6 +732,35 @@ export default function TestnetSetup({
               <span>{t("Not connected", "未连接")}</span>
             )}
           </div>
+          {!busy && !s.tx && (
+            <p className="setup-next" role="status">
+              <ArrowRight />
+              {!wallet
+                ? t(
+                    "Connect a test wallet. You’ll check your balance before spending any tBNB.",
+                    "先连接测试钱包，再检查测试币余额。连接时不发交易。",
+                  )
+                : !q
+                  ? t(
+                      "Check that your test BNB covers deployment. No signature needed.",
+                      "点击部署预检，核对测试币余额和部署费，无需签名。",
+                    )
+                  : low
+                    ? t(
+                        "Get test BNB and check again before deploying.",
+                        "领取测试币后重新预检。",
+                      )
+                    : guided
+                      ? t(
+                          "Check the full cost first. Deployment starts the 10-minute clock.",
+                          "先估算整轮费用。确认部署后，认购倒计时只有 10 分钟。",
+                        )
+                      : t(
+                          "Deploy when ready. The first bid starts the 10-minute clock.",
+                          "准备好后再部署，首笔认购开始 10 分钟计时。",
+                        )}
+            </p>
+          )}
           {q && (
             <section className="deploy-quote" aria-live="polite">
               <div className="between">
@@ -849,6 +900,7 @@ export default function TestnetSetup({
         </section>
         <Preview s={s} t={t} />
       </div>
+      {!s.tx && <BrowserCheck t={t} disabled={!!busy} />}
       {!busy && !s.tx && (
         <div className="setup-inspect">
           <PublicRoundPanel t={t} addr="" open={s.inspect} />

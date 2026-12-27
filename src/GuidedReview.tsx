@@ -28,6 +28,7 @@ import {
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 import { testnet } from "./testnet.mts";
 import { allocate, examples } from "./allocation.mts";
+import { SplitReason } from "./DemoMath";
 import { fmt } from "./model";
 import "./guidedReview.css";
 import {
@@ -357,8 +358,8 @@ export default function GuidedReview({
       }
     }
   }
-  const { allocation, refund } = allocate([examples[0][0], examples[0][1], bid])
-    .orders[2];
+  const split = allocate([examples[0][0], examples[0][1], bid]);
+  const { allocation, refund } = split.orders[2];
   const ready = !!result,
     original = result?.original;
   const bad = !pin && issue === "REFERENCE";
@@ -405,7 +406,7 @@ export default function GuidedReview({
         <h1>
           {pin
             ? t("Replay a saved run", "复验已保存的演练")
-            : t("Take the last seat", "试试最后一席")}
+            : t("Try a private bid", "体验私密认购")}
         </h1>
         {imported ? (
           <div className="gr-import">
@@ -421,8 +422,8 @@ export default function GuidedReview({
         ) : (
           <p>
             {t(
-              "Three bidders share 3,000 NOVA. The first two request 600 and 2,400. Try a public sample for the last seat.",
-              "三人分配 3,000 NOVA。前两席分别认购 600 和 2,400，最后一席使用公开样例。",
+              "Two sample bids of 600 and 2,400 compete for 3,000 NOVA. Pick your bid to see the split, then check who can access your receipt.",
+              "共 3,000 份 NOVA，前两笔样例认购为 600 和 2,400 份。先选你想要的数量，看能分到多少，再验证谁能查看你的认购记录。",
             )}
           </p>
         )}
@@ -482,6 +483,9 @@ export default function GuidedReview({
                 </b>
               </div>
             </div>
+            <p className="split-reason">
+              <SplitReason result={split} t={t} />
+            </p>
           </div>
         )}
         {step && (
@@ -538,7 +542,7 @@ export default function GuidedReview({
           ) : (
             <>
               <Play />
-              {t("Run built-in sample", "快速演练内置样例")}
+              {t("Check who can see my bid", "验证谁能看到我的认购额")}
             </>
           )}
         </button>
@@ -580,7 +584,7 @@ export default function GuidedReview({
       </section>
       <section className="panel gr-access" ref={access}>
         <div className="between gr-heading">
-          <h2>{t("Receipt access", "回执访问权限")}</h2>
+          <h2>{t("Who can see my bid?", "谁能看我的认购额？")}</h2>
           <span role="status" className={ready ? "gr-ok" : ""}>
             {ready ? (
               <CircleCheck />
@@ -595,8 +599,8 @@ export default function GuidedReview({
         <p>
           {result
             ? t(
-                "The encrypted bid, settlement and claim ran successfully. The contract checked access to all four fields.",
-                "加密认购、结算和领取均已模拟完成。合约逐项检查了四个字段的访问权限。",
+                "The simulated contract granted access to the bidder and the sale contract. The other two bidders received no access.",
+                "模拟结果显示，本人和发行合约有访问权限。其他两位参与者没有获得授权。",
               )
             : t(
                 "Run a simulation to see who can access the receipt after settlement and claim.",
@@ -621,8 +625,8 @@ export default function GuidedReview({
                     "本次为独立演练，未复验报告中的原区块。",
                   )
                 : t(
-                    "Only the holder and sale contract were granted access. Public decryption was off.",
-                    "仅持有人和发行合约获得授权，未开启公开解密。",
+                    "Public decryption was off for all four fields.",
+                    "四项数据均未开启公开解密。",
                   )}
             </p>
             {"proof" in result.report ? (
@@ -665,6 +669,12 @@ export default function GuidedReview({
                   )}
             </span>
           </div>
+        )}
+        {ready && (
+          <a className="gr-next" href={location.pathname + "#testnet"}>
+            {t("Try it with a test wallet", "下一步，用测试钱包认购")}{" "}
+            <ArrowUpRight />
+          </a>
         )}
         <small>
           {imported
