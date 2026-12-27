@@ -12,6 +12,7 @@
     "compare": "npm run compile && node scripts/compare.mjs",
     "inspect:round": "npm run compile && node scripts/inspect.mjs",
     "verify:transactions": "npm run compile && node scripts/verify-transactions.mjs",
+    "verify:published": "npm run compile && node scripts/verify-published.mjs",
     "test:browser": "hardhat test scripts/rehearse.cjs",
     "verify:math": "npm run compile && node scripts/verify-math.mjs",
     "export:solidity": "npm run compile && node scripts/export-solidity.mjs",

@@ -1526,6 +1526,77 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
   });
 
+  it("checks the published round automatically and never claims success offline", async () => {
+    const c = await client(0, origin + "/#simulation", true, "okx");
+    const { page } = c;
+    const proof = page.locator(".proof-link");
+    await proof.waitFor();
+    assert.equal(await proof.getAttribute("href"), "?view=three");
+    await page.getByRole("button", { name: "Testnet", exact: true }).click();
+    assert.equal(await proof.getAttribute("href"), "?view=three");
+    const published = require("../fixtures/bsc97-150929935.json");
+    const calls = [];
+    let online = false;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { method } = route.request().postDataJSON();
+      calls.push(method);
+      if (!online) return route.abort();
+      // Our isolated EVM has no matching contract at the published address.
+      return route.fallback();
+    });
+    const three = require("../fixtures/bsc97-150948513.json");
+    await page.goto(origin + "/?view=three#untrusted");
+    await page.locator(".tx-problem").waitFor();
+    assert.deepEqual(calls.splice(0), ["eth_chainId", "eth_chainId"]);
+    assert.equal(
+      await page.locator(".tx-contract code").innerText(),
+      three.address,
+    );
+    assert.deepEqual(
+      await page
+        .locator(".tx-ledger li a")
+        .evaluateAll((links) => links.map((a) => a.title)),
+      three.transactions.map((tx) => tx.hash),
+    );
+    assert.equal(
+      await page
+        .locator(".tx-good,.proof-facts,[download],.wallet,input")
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.locator(".proof-rounds a:last-child").getAttribute("href"),
+      "?view=proof",
+    );
+    await page.goto(origin + "/?view=proof#untrusted");
+    await page.locator(".tx-problem").waitFor();
+    assert.deepEqual(calls, ["eth_chainId", "eth_chainId"]);
+    assert.equal(
+      await page.locator(".tx-contract code").innerText(),
+      published.address,
+    );
+    assert.deepEqual(
+      await page
+        .locator(".tx-ledger li a")
+        .evaluateAll((links) => links.map((a) => a.title)),
+      published.transactions.map((tx) => tx.hash),
+    );
+    await page.locator(".lang").click();
+    await page.getByText("核验未完成", { exact: true }).waitFor();
+    assert.equal(calls.length, 2);
+    online = true;
+    await page.locator(".tx-actions .primary").click();
+    await page.getByText(/尚未查到合约/).waitFor();
+    assert.ok(calls.includes("eth_getCode"));
+    assert.equal(
+      await page
+        .locator(".tx-good,.tx-block,.proof-facts,[download],.wallet,input")
+        .count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+
   it("guided round reconciles four confirmed references and a private receipt", async () => {
     const c = await client(0);
     await deploy(c, true);

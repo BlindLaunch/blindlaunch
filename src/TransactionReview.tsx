@@ -17,7 +17,17 @@ import {
   type Action,
   type Bundle,
 } from "./journal.mts";
-import { reviewQuery, readTransactionFragment } from "./journalUrl.mts";
+import {
+  threeQuery,
+  reviewQuery,
+  readTransactionFragment,
+} from "./journalUrl.mts";
+import {
+  publishedRound,
+  threeWalletRound,
+  verifyPublishedRound,
+  type PublishedView,
+} from "./publishedRound.mts";
 import { normalizeSale } from "./publicRound.mts";
 import { atBlock } from "./replay.mts";
 import { testnet } from "./testnet.mts";
@@ -26,7 +36,10 @@ import TransactionShare from "./TransactionShare";
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
 type Translate = (en: string, zh: string) => string;
-type Result = Awaited<ReturnType<typeof verifyJournal>>;
+type Result = Awaited<ReturnType<typeof verifyJournal>> & {
+  fee?: string;
+  accessChecked?: boolean;
+};
 
 function readLink(fragment: string): Bundle | undefined {
   if (!fragment) return;
@@ -79,6 +92,12 @@ function problem(code: string, t: Translate) {
         "The deployed code does not match either BlindLaunch contract.",
         "合约代码与当前版本的两种 BlindLaunch 合约均不匹配。",
       );
+    case "ACCESS":
+    case "CALL_REVERTED":
+      return t(
+        "The contract check did not pass. Receipt permissions remain unverified.",
+        "合约检查未通过，暂时无法确认回执权限。",
+      );
     case "BLOCK":
     case "EVENT":
     case "RECEIPT":
@@ -99,12 +118,17 @@ function problem(code: string, t: Translate) {
 
 export default function TransactionReview({
   fragment,
+  featured,
   t,
 }: {
   fragment: string;
+  featured?: PublishedView;
   t: Translate;
 }) {
+  const three = featured === "three";
   const [source, setSource] = useState<Bundle | undefined>(() => {
+    if (three) return threeWalletRound;
+    if (featured) return publishedRound;
     try {
       return readLink(fragment);
     } catch {
@@ -118,7 +142,15 @@ export default function TransactionReview({
   const [count, update] = useState(0);
   const ref = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  useEffect(() => () => ref.current?.abort(), []);
+  // Only the two built-in rounds trigger a check on entry. Manual
+  // reviews still wait for a click, including links shared by other users.
+  useEffect(() => {
+    if (featured) void verify();
+    return () => {
+      ref.current?.abort();
+      ref.current = null;
+    };
+  }, [featured]);
   const actions: Record<Action, string> = {
     deploy: t("Deployment", "部署"),
     join: t("Bid", "认购"),
@@ -193,12 +225,15 @@ export default function TransactionReview({
     const job = start("verify");
     const signal = AbortSignal.any([job.signal, AbortSignal.timeout(60000)]);
     try {
+      const progress = (n: number) => {
+        if (!signal.aborted) update(n);
+      };
       const report = await atBlock(
         signal,
         (reader) =>
-          verifyJournal(source, reader, (n) => {
-            if (!signal.aborted) update(n);
-          }),
+          featured
+            ? verifyPublishedRound(reader, progress, featured)
+            : verifyJournal(source, reader, progress),
         undefined,
         true,
       );
@@ -213,8 +248,21 @@ export default function TransactionReview({
 
   const rows = result?.transactions ?? source?.transactions ?? [];
   const verified = !!result;
-  const headline =
-    busy === "verify"
+  const headline = featured
+    ? busy === "verify"
+      ? t(
+          `Checking ${rows.length} transactions`,
+          `正在核验 ${rows.length} 笔交易`,
+        )
+      : result
+        ? t(
+            `${rows.length} transactions verified`,
+            `${rows.length} 笔交易核验通过`,
+          )
+        : error
+          ? t("Check incomplete", "核验未完成")
+          : t("Verify this round", "核验本轮交易")
+    : busy === "verify"
       ? t("Checking transactions", "正在核验交易")
       : result?.complete
         ? t("All steps verified", "全流程交易已核验")
@@ -283,6 +331,15 @@ export default function TransactionReview({
           )}
         </p>
         {issue}
+        {!error && (
+          <a className="tx-try" href={threeQuery}>
+            {t(
+              "Verify 8 testnet transactions without a file",
+              "无需文件，核验已完成的 8 笔交易",
+            )}
+            <ArrowUpRight />
+          </a>
+        )}
         {choose}
         <small>
           {t("No wallet or signature required.", "无需钱包或签名。")}
@@ -303,30 +360,54 @@ export default function TransactionReview({
         </a>
       </section>
     );
-  const body = result
-    ? result.complete
+  const body = three
+    ? result
       ? t(
-          "Every required transaction matches this round. A claim confirms collection, but cannot prove the wallet decrypted a receipt.",
-          "所需交易均与本轮匹配。领取记录可确认领取成功，无法证明钱包已解密回执。",
+          "Three test wallets each placed an encrypted bid and claimed after settlement. Each wallet has access to its own receipt. Neither of the other two wallets has access.",
+          "三个测试钱包分别加密认购，结算后各自领取。每个钱包都有权查看自己的回执，另外两个钱包均未获得该回执的权限。",
         )
       : t(
-          "The supplied transactions match. Check what is still missing below.",
-          "所列交易均已核对。下方列出了尚缺的记录或步骤。",
+          "Follow three bids from deployment to settlement and claims. This page checks the public transactions and receipt permissions directly on BSC Testnet. No wallet or signature needed.",
+          "从部署、三笔加密认购到结算和三笔领取，本页直接向 BSC 测试网核对交易及回执权限。无需钱包或签名。",
         )
-    : t(
-        "Check the contract, public seats and transaction receipts against one BSC Testnet block. No wallet needed.",
-        "在同一 BSC 测试网区块核对合约、公开席位和交易回执。无需钱包。",
-      );
+    : featured
+      ? result
+        ? t(
+            "The first two bids were public examples. One wallet placed an encrypted bid for NOVA and claimed its share after settlement.",
+            "前两席为公开样例，第三席用钱包加密认购 NOVA。结算后，同一钱包已领取份额。",
+          )
+        : t(
+            "Check the contract and four public receipts directly on BSC Testnet. No wallet, signature or upload required.",
+            "直接从 BSC 测试网核对合约和四笔交易回执。无需连接钱包、签名或上传文件。",
+          )
+      : result
+        ? result.complete
+          ? t(
+              "Every required transaction matches this round. A claim confirms collection, but cannot prove the wallet decrypted a receipt.",
+              "所需交易均与本轮匹配。领取记录可确认领取成功，无法证明钱包已解密回执。",
+            )
+          : t(
+              "The supplied transactions match. Check what is still missing below.",
+              "所列交易均已核对。下方列出了尚缺的记录或步骤。",
+            )
+        : t(
+            "Check the contract, public seats and transaction receipts against one BSC Testnet block. No wallet needed.",
+            "在同一 BSC 测试网区块核对合约、公开席位和交易回执。无需钱包。",
+          );
   return (
-    <div className="tx-layout">
+    <div className={featured ? "tx-layout tx-featured" : "tx-layout"}>
       <section className="panel tx-summary">
         <div className="kicker">
           <span className="dot" />
-          {result
-            ? result.guided
-              ? t("GUIDED ROUND", "单钱包演示")
-              : t("STANDARD ROUND", "普通轮次")
-            : t("TRANSACTION REVIEW", "交易核验")}
+          {three
+            ? t("NOVA · THREE TEST WALLETS", "NOVA · 三钱包实测")
+            : featured
+              ? t("NOVA · SINGLE-WALLET DEMO", "NOVA · 单钱包演示")
+              : result
+                ? result.guided
+                  ? t("GUIDED ROUND", "单钱包演示")
+                  : t("STANDARD ROUND", "普通轮次")
+                : t("TRANSACTION REVIEW", "交易核验")}
         </div>
         <h1 aria-live="polite">{headline}</h1>
         <p>{body}</p>
@@ -341,7 +422,60 @@ export default function TransactionReview({
             <ArrowUpRight />
           </a>
         </div>
-        {result && (
+        {featured && result && (
+          <dl className="proof-facts">
+            <div>
+              <dt>{t("Contract code", "合约代码")}</dt>
+              <dd>
+                <CircleCheck />
+                {t("Matches this build", "与当前版本一致")}
+              </dd>
+            </div>
+            {result.accessChecked ? (
+              <>
+                <div>
+                  <dt>
+                    {t("Wallets that bid and claimed", "完成认购和领取的钱包")}
+                  </dt>
+                  <dd>
+                    <CircleCheck />3 / 3
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    {t("Fields with public decryption", "允许公开解密的字段")}
+                  </dt>
+                  <dd>
+                    <CircleCheck />0 / 12
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    {t("Access grants to other seats", "授权其他席位查看")}
+                  </dt>
+                  <dd>
+                    <CircleCheck />0 / 24
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <div>
+                <dt>{t("Bid and claim", "认购与领取")}</dt>
+                <dd>
+                  <CircleCheck />
+                  {t("Same wallet", "同一钱包")}
+                </dd>
+              </div>
+            )}
+            {result.fee !== undefined && (
+              <div>
+                <dt>{t("Gas for these transactions", "所列交易的 Gas 费")}</dt>
+                <dd>{result.fee} tBNB</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {!featured && result && (
           <div className="tx-counts">
             {(Object.keys(actions) as Action[]).map((action) => {
               const expected =
@@ -386,16 +520,30 @@ export default function TransactionReview({
         )}
         {issue}
         <div className="tx-actions">
+          {featured && busy === "verify" && (
+            <progress
+              value={count}
+              max={rows.length + 1}
+              aria-label={t("Receipt and block checks", "回执与区块核验进度")}
+            />
+          )}
           {busy === "verify" && (
             <p role="status">
               <RefreshCw className="spin" />
-              {count === rows.length
-                ? t("Confirming block hash…", "正在确认区块哈希…")
-                : t("Checking receipts", "核对交易回执") +
-                  " · " +
-                  count +
-                  " / " +
-                  rows.length}
+              {featured && count === 0
+                ? t("Checking contract and seats…", "正在核对合约和席位…")
+                : count === rows.length
+                  ? three
+                    ? t(
+                        "Checking access and block hash…",
+                        "正在核对权限和区块哈希…",
+                      )
+                    : t("Confirming block hash…", "正在确认区块哈希…")
+                  : t("Checking receipts", "核对交易回执") +
+                    " · " +
+                    count +
+                    " / " +
+                    rows.length}
             </p>
           )}
           <button
@@ -412,17 +560,27 @@ export default function TransactionReview({
             ) : (
               <>
                 <ShieldCheck />
-                {result
+                {result || (featured && error)
                   ? t("Check again", "重新核验")
                   : t("Verify on BSC Testnet", "在 BSC 测试网核验")}
               </>
             )}
           </button>
           <small>
-            {t(
-              "The check sends the public contract address and transaction hashes to a testnet node. No transaction is sent.",
-              "核验时会向测试网节点查询公开合约地址和交易哈希，不会发送交易。",
-            )}
+            {three
+              ? t(
+                  "For each wallet, the contract checks cover the bid, allocation, refund and credit balance. The sale contract can use all 12 encrypted fields. This check cannot show the amounts or prove a wallet decrypted them.",
+                  "每份回执含认购额、分配、退款和积分余额。合约可使用这 12 个密文字段。公开核验不显示金额，也无法证明钱包已解密回执。",
+                )
+              : featured
+                ? t(
+                    "Bid and allocation amounts stay encrypted. The claim event cannot confirm that the wallet decrypted the receipt.",
+                    "认购额和分配结果保持加密。链上领取记录无法证明钱包已解密私密回执。",
+                  )
+                : t(
+                    "The check sends the public contract address and transaction hashes to a testnet node. No transaction is sent.",
+                    "核验时会向测试网节点查询公开合约地址和交易哈希，不会发送交易。",
+                  )}
           </small>
         </div>
       </section>
@@ -467,8 +625,16 @@ export default function TransactionReview({
             </li>
           ))}
         </ol>
+        {featured && (
+          <small>
+            {t(
+              "Open any transaction to inspect it on BscScan.",
+              "点击任意一笔，在 BscScan 查看原始交易。",
+            )}
+          </small>
+        )}
         <div className="tx-options">
-          {choose}
+          {!featured && choose}
           {result && (
             <a
               download={"BlindLaunch-transactions-" + result.block + ".json"}
@@ -481,13 +647,20 @@ export default function TransactionReview({
               {t("Save links", "导出记录")}
             </a>
           )}
-          <button type="button" onClick={clear} disabled={!!busy}>
-            {t("Clear", "清空")}
-          </button>
+          {featured ? (
+            <a href={reviewQuery}>
+              {t("Verify other records", "核验其他记录")} <ArrowUpRight />
+            </a>
+          ) : (
+            <button type="button" onClick={clear} disabled={!!busy}>
+              {t("Clear", "清空")}
+            </button>
+          )}
         </div>
         {result && (
           <TransactionShare
             viewer
+            featured={featured}
             t={t}
             address={result.address}
             items={rows}

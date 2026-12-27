@@ -22,6 +22,32 @@
   color: var(--mint);
   font-size: 12px;
 }
+.tx-review .proof-rounds {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin: 0 0 18px;
+  background: #0d141c;
+}
+.tx-review .proof-rounds a {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+  font-weight: 650;
+  font-size: 13px;
+  border-radius: 9px;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+.tx-review .proof-rounds a[aria-current],
+.tx-review .proof-rounds a:hover {
+  color: var(--mint);
+  background: #18332f;
+}
 .tx-nav svg,
 .tx-ledger svg,
 .tx-counts svg {
@@ -44,6 +70,44 @@
   font: 600 12px var(--number);
   letter-spacing: 0.08em;
   color: var(--mint);
+}
+.tx-featured h1:lang(zh) {
+  letter-spacing: -0.03em;
+}
+.tx-featured .tx-ledger > small {
+  margin: 0 0 8px;
+}
+.tx-featured .tx-options {
+  justify-content: space-between;
+}
+.tx-featured .tx-options a:last-child {
+  color: #b5c8d4;
+}
+.tx-featured progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--mint);
+}
+.proof-facts {
+  display: grid;
+  gap: 14px;
+  margin: 19px 0 0;
+  font-size: 13px;
+}
+.proof-facts div,
+.proof-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.proof-facts div {
+  justify-content: space-between;
+}
+.proof-facts dd {
+  margin: 0;
+  color: var(--mint);
+  font: 600 14px var(--number);
 }
 .tx-review h1 {
   font: 650 clamp(29px, 3.1vw, 40px)/1.13 var(--number);
@@ -257,6 +321,16 @@
   }
 }
 @media (max-width: 580px) {
+  .tx-review .proof-rounds {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .tx-review .proof-rounds a {
+    flex: 1 1 0;
+    padding: 10px 3px;
+    font-size: 12px;
+    text-wrap: balance;
+  }
   .tx-review .panel {
     padding: 20px 17px;
   }
@@ -281,6 +355,12 @@
   }
   .tx-review code {
     font-size: 12px;
+  }
+  .tx-contract code {
+    font-size: clamp(10px, 2.9vw, 12px);
+  }
+  .tx-featured .tx-ledger li code {
+    flex: none;
   }
   .tx-actions {
     margin-top: 17px;

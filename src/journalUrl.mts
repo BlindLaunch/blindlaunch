@@ -2,6 +2,8 @@ import type { Action, RecordLink } from "./journal.mts";
 
 const prefix = "#v1/97/";
 export const reviewQuery = "?view=transactions";
+export const proofQuery = "?view=proof";
+export const threeQuery = "?view=three";
 const maxLength = 800;
 
 // A fragment carries public references only. Never serialize a receipt, a

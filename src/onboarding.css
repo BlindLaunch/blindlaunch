@@ -3,6 +3,58 @@
   justify-content: space-between;
   gap: 12px;
 }
+.proof-link {
+  min-height: 40px;
+  margin: 0 12px 0 auto;
+  padding: 8px 13px;
+  background: linear-gradient(100deg, #12312d, #101c22);
+  border: 1px solid #28574e;
+  border-radius: 10px;
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 720;
+}
+.proof-link:hover {
+  border-color: #58bd9e;
+  background: #183933;
+}
+.proof-link span {
+  padding-left: 10px;
+  border-left: 1px solid #37534e;
+  color: #c1d4d1;
+  font-size: 12px;
+  font-weight: 550;
+}
+.proof-link svg:last-child {
+  display: block;
+  width: 15px;
+}
+@media (max-width: 1050px) {
+  .frame .subbar:has(.proof-link) {
+    flex-wrap: wrap;
+  }
+  .proof-link {
+    order: 1;
+    margin: 0;
+    flex: 0 0 100%;
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .proof-link span {
+    border: 0;
+    margin-left: auto;
+    padding-left: 0;
+  }
+}
+@media (max-width: 370px) {
+  .proof-link {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .proof-link svg:first-child {
+    display: none;
+  }
+}
 .check-menu {
   position: relative;
   z-index: 4;

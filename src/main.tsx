@@ -63,6 +63,7 @@ import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 import { DemoMath, SplitReason } from "./DemoMath";
 import { rehearsalQuery } from "./guidedUrl.mts";
+import { threeQuery } from "./journalUrl.mts";
 import "./demo.css";
 import "./onboarding.css";
 
@@ -87,7 +88,10 @@ function Root() {
     }
   }, [en]);
   const views = new URLSearchParams(location.search).getAll("view");
-  if (views.includes("transactions") || views.includes("rehearsal"))
+  const readOnlyView = (
+    ["transactions", "rehearsal", "proof", "three"] as const
+  ).find((view) => views.includes(view));
+  if (readOnlyView)
     return (
       <React.Suspense
         fallback={
@@ -96,11 +100,7 @@ function Root() {
           </main>
         }
       >
-        <ReadOnly
-          rehearsal={!views.includes("transactions")}
-          t={t}
-          toggleLanguage={() => setEn(!en)}
-        />
+        <ReadOnly view={readOnlyView} t={t} toggleLanguage={() => setEn(!en)} />
       </React.Suspense>
     );
   return <App en={en} setEn={setEn} t={t} />;
@@ -464,6 +464,19 @@ function App({
               {t("Testnet", "测试网")}
             </button>
           </div>
+          {!lab && !s.addr && !s.saved && !s.wallet && (
+            <a
+              className="proof-link"
+              href={threeQuery}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <BadgeCheck />
+              {t("Verify 3 test wallets", "核验三钱包实测")}
+              <span>{t("No wallet", "无需钱包")}</span>
+              <ArrowUpRight />
+            </a>
+          )}
           <details
             ref={checks}
             className={"check-menu" + (trace || verify ? " current" : "")}

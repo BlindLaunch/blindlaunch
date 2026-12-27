@@ -90,6 +90,24 @@ describe("BlindLaunch on the local FHEVM mock", function () {
       },
     );
   }
+  it("checks persistent permissions only after all three wallets have claimed", async function () {
+    const factory = await ethers.getContractFactory("ReceiptAccessProbe");
+    const { data } = await factory.getDeployTransaction(address);
+    const inspect = () => ethers.provider.call({ data });
+    const {
+      deployedBytecode,
+    } = require("../artifacts/contracts/test/ReceiptAccessProbe.sol/ReceiptAccessProbe.json");
+    await assert.rejects(inspect());
+    for (let i = 0; i < 3; i++) await join(users[i], [600, 2400, 1800][i]);
+    await sale.settle();
+    for (let i = 0; i < 3; i++) {
+      await assert.rejects(inspect());
+      await sale.connect(users[i]).claim();
+    }
+    const block = await ethers.provider.getBlockNumber();
+    assert.equal(await inspect(), deployedBytecode);
+    assert.equal(await ethers.provider.getBlockNumber(), block);
+  });
   it("never grants a different seat access to a private receipt", async function () {
     await join(users[0], 1600);
     await join(users[1], 2000);

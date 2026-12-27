@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import type { RecordLink } from "./journal.mts";
-import { reviewQuery, transactionFragment } from "./journalUrl.mts";
+import {
+  proofQuery,
+  threeQuery,
+  reviewQuery,
+  transactionFragment,
+} from "./journalUrl.mts";
+import type { PublishedView } from "./publishedRound.mts";
 import "./transactionShare.css";
 
 type Props = {
@@ -9,16 +15,30 @@ type Props = {
   items: RecordLink[];
   t: (a: string, b: string) => string;
   viewer?: boolean;
+  featured?: PublishedView;
 };
 
-export default function TransactionShare({ address, items, t, viewer }: Props) {
+export default function TransactionShare({
+  address,
+  items,
+  t,
+  viewer,
+  featured,
+}: Props) {
   let fragment;
   try {
     fragment = transactionFragment(address, items);
   } catch {
     return null;
   }
-  const link = location.origin + location.pathname + reviewQuery + fragment;
+  const link =
+    location.origin +
+    location.pathname +
+    (featured === "three"
+      ? threeQuery
+      : featured
+        ? proofQuery
+        : reviewQuery + fragment);
   return <Share key={link} link={link} t={t} viewer={viewer} />;
 }
 

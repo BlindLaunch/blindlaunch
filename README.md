@@ -2,16 +2,19 @@
 
 BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB Privacy Hackathon. A public launchpad can show how many places are taken without publishing the size of each order. The sale uses a fixed price, an encrypted per-wallet cap and private receipts.
 
-**Start with [the judge walkthrough](docs/judge.md)** or [compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Choose **Pick A** or **Pick B** before seeing the earlier bids. The same request for 1,800 NOVA gets 1,200 in A and 1,000 in B. The white tick marks your minimum fill. Select **Check access and gas** to run the two fixed encrypted samples on BSC Testnet. The browser shows both rounds at the same block. [Verification notes](docs/verification.md) explain what the tests establish.
+**[Verify eight live testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
+
+[Compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Choose **Pick A** or **Pick B** before seeing the earlier bids. The same request for 1,800 NOVA gets 1,200 in A and 1,000 in B. The white tick marks your minimum fill. Select **Check access and gas** to run the two fixed encrypted samples on BSC Testnet. The browser shows both rounds at the same block. [Verification notes](docs/verification.md) explain what the tests establish.
 
 [Open a public report from block 149737027](https://blindlaunch-zama-9b67.vercel.app/#trace/v1/3ca896ec7c78768ce4ca9e1c73e3cd586b53edd15645c506cd492b8799037cc8/149737027/98292af2e864c5ef1d0a52e2c9e3e60e16c828337b4f8c439accf84a7dd43dcc/961168.478001.403082.401082.230462.248544.248544.248544.961168.478001.403082.401082.230462.248544.248544.248544) and select **Check report**. The app compares 16 gas readings without a wallet. If neither node retains the original state, the result shows which newer block was used.
 
-**Status – December 22, 2026**
+**BSC Testnet results**
 
 - The [bilingual application](https://blindlaunch-zama-9b67.vercel.app/) is live and can also run locally. Simulation uses two sample participants and plaintext arithmetic. No wallet required.
 - The testnet interface uses the Zama SDK and the participant's browser wallet on BNB Smart Chain Testnet, chain 97. Each deployment creates one sale.
-- The public testnet relayer produced three encrypted input proofs. A single read-only BSC testnet call executed the three joins, settlement, all three claims and checks on 12 encrypted fields. This created no persistent sale, transaction hash or decryptable receipt.
-- A persistent testnet contract and wallet-authorized decryption are still pending. Do not use real funds. NOVA and credits are internal non-transferable units. There is no real token, issuer payout or redemption.
+- Run `npm ci` and `npm run verify:published` with Node 24 to repeat the full public check. The verifier reads the deployed sale and [checks the access rules](contracts/test/ReceiptAccessProbe.sol) at one block. It never asks for a key.
+- [Verify the three-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=three) without connecting a wallet. The site checks [the deployed contract](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452), eight confirmed transactions and permissions on 12 encrypted fields. One automated test used three separate signing keys. Each wallet decrypted and reconciled its own receipt locally. Those private checks cannot be inferred from claim events.
+- To reproduce the transaction check alone, run `npm run verify:transactions -- fixtures/bsc97-150948513.json`. The [single-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=proof) uses two public examples. NOVA and credits are internal non-transferable units. No real funds are used.
 
 ### Check browser encryption before deployment
 

@@ -1,5 +1,7 @@
 # BlindLaunch in 90 seconds
 
+**[Check the three-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=three)**. The page reads eight transactions from BSC Testnet. Open the bid and claim for any seat to compare the senders on BscScan. No wallet or signature is needed.
+
 **Would you take the last seat if you needed at least 1,100 units?**
 
 For a quick walkthrough, choose **See my allocation** on the home page. With the default bid of 1,800, you get 1,200 NOVA and 600 credits back. **Why this fill?** shows how the local example divides the supply. **Public view** hides the amounts again. The **Step by step** path uses the same local calculation.
@@ -21,13 +23,13 @@ On [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), scroll below wa
 | Question | What to inspect |
 | --- | --- |
 | Why confidentiality? | The two-round decision above and the paired contract test in `test/sale.js` |
-| Who can decrypt? | The grant logic in `contracts/BlindLaunch.sol` and the simulated permission assertions in `contracts/test/CallProbe.sol` |
+| Who has access? | Run `npm run verify:published` to check persistent permissions on the deployed sale. Each field grants access to the holder and sale contract. Neither of the other two seats has a grant. |
 | What can I reproduce without a wallet? | Run `npm run trace` with Node 24 after installation. The [method and limits](verification.md#access-and-gas) explain what each stage measures. |
-| Does settlement work? | Local decrypted mock receipts, two BSC read-only executions and the integer model |
+| Does settlement work? | The published sale has one settlement and three confirmed claims. The automated test also checked three wallet-authorized receipts locally. Public chain events do not reveal the amounts. |
 | Can I follow all participants locally? | With Chrome installed, run `npm ci` and `npm run test:browser` under Node 24. The browser tests include a reviewer checking all eight public steps without a wallet. The SDK and wallet are simulated. |
 | How will I verify the public transactions? | Open the shared transaction link or load the participant exports in the [transaction reviewer](https://blindlaunch-zama-9b67.vercel.app/?view=transactions). Select **Verify on BSC Testnet**. Check which seats have matching bid and claim events. Missing logs and unfinished steps are shown separately. This requires a deployed round. |
 | How much test gas does a round need? | On **Testnet**, choose **One wallet** and **Estimate round · No wallet**. Expand **Cost by step** for deployment, bid, settlement and claim using the public 1,800-credit sample. After connecting, select **Check setup** and **Estimate all 4 steps** to compare with your test balance. The three-wallet option estimates deployment only. |
-| Can I inspect an actual round? | **Testnet** accepts an address without wallet access. A persistent deployment and wallet decryption still need to be demonstrated. |
+| Can I inspect an actual round? | [Verify the three-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=three) without a wallet. One automated test used three distinct addresses. Check the eight transactions, 12 encrypted fields and 24 cross-wallet permission checks. The public check cannot prove that a holder decrypted a receipt. |
 | Can I try the single-wallet flow before connecting? | Open the [testnet rehearsal](https://blindlaunch-zama-9b67.vercel.app/?view=rehearsal). Pick 1,800 credits and select **Check who can see my bid**. Inspect the four rows of receipt permissions and copy the replay link. Open the link in a new tab and select **Replay original block**. If historical state is unavailable, **Run at latest block** produces a separate result. The fill and refund are local estimates. |
 | Can I repeat a fresh proof on another device? | In the rehearsal, select 900 and **Encrypt 900 in this browser**. After it passes, choose **Save replay file**. Use **Open report** on the other device. Compare the input hash, then choose **Replay original block**. The file omits the amount. Only a successful simulation populates the permissions table. |
 | What is left for production? | [Verification and limitations](verification.md) |
