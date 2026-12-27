@@ -949,6 +949,43 @@ body {
 .fee-error {
   margin-bottom: 14px;
 }
+.round-budget summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 32px;
+  color: var(--mint);
+}
+.round-budget summary::-webkit-details-marker {
+  display: none;
+}
+.round-budget details[open] summary svg {
+  transform: rotate(180deg);
+}
+.round-budget ol {
+  margin: 2px 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.round-budget li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.round-budget li span:last-child {
+  font-family: var(--number);
+  color: var(--ink);
+}
+.round-budget .budget-short {
+  color: #ffcf91;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .network-help summary {
   cursor: pointer;
   list-style: none;

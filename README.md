@@ -17,7 +17,11 @@ BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB P
 
 On [Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet), select **Test this browser** before starting the ten-minute round. This optional check runs without a wallet. It uses the same browser encryption function as a bid, a fixed public amount of 1,800 and disposable address labels. The Zama test relayer produces a new input proof. A read-only call then simulates bidding, settlement and claim and checks access to four encrypted fields. The block number and input hash identify this check. Neither proves a persistent deployment or wallet decryption.
 
-**Check setup** estimates the deployment fee after you connect. If the estimate rises before the wallet request, the app shows the updated amount and pauses. Review it before pressing deploy again. The wallet’s final fee can still change.
+**Estimate round · No wallet** shows the four gas costs for a one-wallet round. Open **Cost by step** to see deployment, bid, settlement and claim. A fifth wallet prompt authorizes private decryption after claiming. Have test tBNB ready before the ten-minute bidding window starts. For three wallets, the public estimate covers deployment only.
+
+**Check setup** checks the selected account against the deployment estimate. Select **Estimate all 4 steps** to check the full budget. It uses the wallet's deployment quote and gas price, with simulated gas for the next three steps. A separate warning shows any estimated shortfall for the round. Only the deployment estimate determines whether the deployment button is enabled. If that estimate rises before the wallet request, the app pauses for review. Actual fees can change.
+
+The public estimate uses `eth_simulateV1` with the bundled 1,800-credit proof. It models four zero-value calls in a simulated child of the displayed BSC Testnet block. The disposable caller starts at nonce 1 to match the sale address bound to the sample. The app checks the parent, deployed runtime, success statuses and sale events, then rechecks the parent hash. It uses no wallet data in the public requests. If the nodes lack this method, the public view can show a labeled deployment-only estimate. This check creates no contract or transactions on the network.
 
 ### Rehearse the last seat without a wallet
 

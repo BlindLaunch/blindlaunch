@@ -80,6 +80,7 @@ type Method =
   | "eth_getBlockByNumber"
   | "eth_call"
   | "eth_gasPrice"
+  | "eth_simulateV1"
   | "eth_estimateGas"
   | "eth_getCode"
   | "eth_getTransactionReceipt";
@@ -148,9 +149,13 @@ async function useHost<T>(
       if (
         host === hosts.at(-1) ||
         (e instanceof Error &&
-          ["CALL_REVERTED", "RUNTIME", "UNKNOWN_SALE", "NO_SALE"].includes(
-            e.message,
-          ))
+          [
+            "CALL_REVERTED",
+            "RUNTIME",
+            "BUDGET",
+            "UNKNOWN_SALE",
+            "NO_SALE",
+          ].includes(e.message))
       )
         throw e;
     }
@@ -168,6 +173,7 @@ export type Reader = {
   blockHash: string;
   call: (tx: ReadTx) => Promise<string>;
   estimateGas: (tx: ReadTx) => Promise<unknown>;
+  simulateBlock: (calls: ReadTx[], nonceOne: string) => Promise<unknown>;
   gasPrice: () => Promise<unknown>;
   code: (address: string) => Promise<string>;
   receipt: (hash: string) => Promise<unknown>;
@@ -224,6 +230,25 @@ export async function atBlock<T>(
       call: (tx) => read(host, "eth_call", [tx, header.number], signal),
       estimateGas: (tx) =>
         read(host, "eth_estimateGas", [tx, header.number], signal),
+      // The public sample bidder first creates its sale at nonce 1.
+      simulateBlock: (calls, nonceOne) =>
+        read(
+          host,
+          "eth_simulateV1",
+          [
+            {
+              blockStateCalls: [
+                {
+                  calls,
+                  stateOverrides: { [nonceOne]: { nonce: "0x1" } },
+                },
+              ],
+              validation: false,
+            },
+            header.number,
+          ],
+          signal,
+        ),
       gasPrice: () => read(host, "eth_gasPrice", [], signal),
       code: (address) =>
         read(host, "eth_getCode", [address, header.number], signal),

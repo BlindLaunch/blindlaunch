@@ -161,6 +161,8 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
             return network.provider.send(method, [state.earlierBlock, false]);
         }
         if (method === "eth_getBalance" && state.lowBalance) return "0x1";
+        if (method === "eth_getBalance" && state.testBalance)
+          return state.testBalance;
         if (method === "eth_gasPrice" && state.price) return state.price;
         if (method === "eth_call" && !params[0]?.to && state.wrongCode)
           return "0x01";
@@ -3524,6 +3526,81 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(a.writes, 1);
   });
+  it("quotes all four steps without a wallet and catches a deployment-only balance without sharing wallet data", async () => {
+    const { simulatedBlock } = await import("./budget-example.mjs");
+    const c = await client(0, origin + "/#testnet", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 710 });
+    const hash = "0x" + "66".repeat(32);
+    const runs = [];
+    let incomplete = false;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      const block = simulatedBlock(hash);
+      if (incomplete) block[0].calls[3].status = "0x0";
+      const response = {
+        eth_chainId: "0x61",
+        eth_getBlockByNumber: { number: "0x42", hash },
+        eth_gasPrice: "0x5f5e100",
+        eth_simulateV1: block,
+      }[method];
+      assert.ok(response);
+      if (method === "eth_simulateV1") runs.push(params);
+      await route.fulfill({ json: { jsonrpc: "2.0", id, result: response } });
+    });
+    const button = page.locator(".public-fee");
+    const budget = page.locator(".round-budget");
+    await button.waitFor();
+    assert.equal(runs.length, 0);
+    await button.click();
+    assert.equal(await budget.locator("b").innerText(), "0.0002657637 tBNB");
+    await budget.locator("summary").click();
+    assert.equal(await budget.locator("li").count(), 4);
+    assert.match(await budget.locator("li").last().innerText(), /0.0000333615/);
+    assert.equal(c.requests, 0);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    incomplete = true;
+    await button.click();
+    await page.locator(".fee-error").waitFor();
+    assert.equal(await budget.count(), 0);
+    incomplete = false;
+    await click(c, "Connect wallet");
+    c.price = "0x5f5e100";
+    await click(c, "Check setup");
+    const deploy = await page
+      .locator(".deploy-quote > span b")
+      .nth(1)
+      .innerText();
+    c.testBalance = ethers.toQuantity(ethers.parseEther(deploy.split(" ")[0]));
+    await page.locator(".deploy-quote button").click();
+    await page
+      .locator(".deploy-quote")
+      .getByText(deploy, { exact: true })
+      .nth(1)
+      .waitFor();
+    const before = c.requests;
+    await button.click();
+    assert.match(
+      await budget.locator(".budget-short").innerText(),
+      /0.0001135667 tBNB/,
+    );
+    assert.deepEqual(runs.at(-1), runs[0]);
+    assert.equal(c.requests, before);
+    assert.equal(c.writes + c.seals + c.decryptions, 0);
+    await page.evaluate(() => window.changeAccount());
+    await page
+      .locator(".bid .primary")
+      .filter({ hasText: "Connect wallet" })
+      .waitFor();
+    assert.equal(
+      await page.locator(".budget-short,.round-budget,.deploy-quote").count(),
+      0,
+    );
+  });
   it("estimates before OKX connects and still requires the selected account check", async () => {
     const c = await client(0, origin + "/#testnet", true, "okx");
     const { page } = c;
@@ -3540,6 +3617,15 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const attempts = [];
     await page.route("https://*.bnbchain.org/**", async (route) => {
       const { method, params, id } = route.request().postDataJSON();
+      if (method === "eth_simulateV1") {
+        return route.fulfill({
+          json: {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32601, message: "Method not supported" },
+          },
+        });
+      }
       if (method === "eth_estimateGas" || method === "eth_call") {
         assert.deepEqual(Object.keys(params[0]).sort(), ["data", "value"]);
         assert.equal(params[0].value, "0x0");
@@ -3574,6 +3660,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await button.click();
     await fee.waitFor();
     assert.equal(await fee.locator("b").innerText(), "0.0001048576 tBNB");
+    assert.match(await fee.innerText(), /Deployment only/);
     assert.equal(
       await fee.locator("a").getAttribute("href"),
       "https://testnet.bscscan.com/block/66",

@@ -31,11 +31,12 @@ export function walletQuote(
   price: unknown,
   balance: unknown,
 ) {
-  const { total } = cost(guided, runtime, gas, price);
+  const { total, weiPerGas } = cost(guided, runtime, gas, price);
   const funds = quantity(balance);
   return {
     balance: formatEther(funds),
     fee: formatEther(total),
+    weiPerGas,
     funded: funds >= total,
     shortfall: funds < total ? formatEther(total - funds) : undefined,
   };

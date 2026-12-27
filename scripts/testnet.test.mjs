@@ -23,7 +23,15 @@ import {
 } from "../src/guidedReplay.mts";
 import { guidedLink } from "../src/guidedUrl.mts";
 import savedReport from "../docs/guided-report.json" with { type: "json" };
-import { concat, keccak256 } from "ethers";
+import {
+  concat,
+  keccak256,
+  getCreateAddress,
+  Interface,
+  parseEther,
+} from "ethers";
+import { simulatedBlock } from "./budget-example.mjs";
+import { estimateGuidedRound } from "../src/roundBudget.mts";
 import samples from "../fixtures/guided.json" with { type: "json" };
 import probe from "../artifacts/contracts/test/GuidedCallProbe.sol/GuidedCallProbe.json" with { type: "json" };
 
@@ -430,6 +438,119 @@ test("guided replay rejects a changed block after a successful call", async (t) 
     rehearseGuided(3000, new AbortController().signal),
     /REORG/,
   );
+});
+test("guided budget uses four separate zero-value calls for one public sample, tied to a rechecked parent", async (t) => {
+  const requests = node(t, (m) =>
+    m === "eth_simulateV1" ? simulatedBlock(hash) : undefined,
+  );
+  const estimate = await estimateGuidedRound(new AbortController().signal);
+  assert.equal(estimate.fee, "0.0002657637");
+  assert.equal(estimate.block, 66);
+  assert.equal(estimate.gwei, "0.1");
+  assert.equal(estimate.shortfall, undefined);
+  assert.deepEqual(
+    estimate.steps.map((s) => s.action),
+    ["deploy", "join", "settle", "claim"],
+  );
+  assert.equal(
+    estimate.steps.reduce((a, s) => a + parseEther(s.fee), 0n),
+    parseEther(estimate.fee),
+  );
+  assert.deepEqual(
+    requests.map((r) => r.method),
+    [
+      "eth_chainId",
+      "eth_getBlockByNumber",
+      "eth_simulateV1",
+      "eth_gasPrice",
+      "eth_getBlockByNumber",
+    ],
+  );
+  const [simulation, tag] = requests[2].params;
+  assert.equal(tag, "0x42");
+  assert.deepEqual(requests[4].params, [tag, false]);
+  assert.equal(simulation.blockStateCalls.length, 1);
+  const { calls, stateOverrides } = simulation.blockStateCalls[0];
+  const from = getCreateAddress({ from: samples[1].from, nonce: 0 });
+  const to = getCreateAddress({ from, nonce: 1 });
+  assert.deepEqual(stateOverrides, { [from]: { nonce: "0x1" } });
+  const abi = new Interface(guided.abi);
+  assert.deepEqual(calls, [
+    { from, data: guided.bytecode, value: "0x0" },
+    ...["join", "settle", "claim"].map((fn) => ({
+      from,
+      to,
+      value: "0x0",
+      data: abi.encodeFunctionData(
+        fn,
+        fn === "join" ? [samples[1].handle, samples[1].proof] : [],
+      ),
+    })),
+  ]);
+});
+test("guided budget reuses wallet pricing locally and warns if the last transaction is short by one wei", async (t) => {
+  const requests = node(t, (m) =>
+    m === "eth_simulateV1" ? simulatedBlock(hash) : undefined,
+  );
+  const signal = new AbortController().signal;
+  await estimateGuidedRound(signal);
+  const publicRequests = requests.splice(0);
+  const total = (1048576n + 488248n + 313804n + 333615n) * 200000000n;
+  const quote = walletQuote(
+    true,
+    guided.deployedBytecode,
+    gas,
+    "0xbebc200",
+    "0x" + (total - 1n).toString(16),
+  );
+  assert.equal(quote.funded, true);
+  const estimate = await estimateGuidedRound(signal, quote);
+  assert.deepEqual(requests, publicRequests);
+  assert.equal(estimate.gwei, "0.2");
+  assert.equal(estimate.steps[0].fee, quote.fee);
+  assert.equal(parseEther(estimate.fee), total);
+  assert.equal(parseEther(estimate.shortfall), 1n);
+});
+test("an incomplete or inconsistent block never returns a four-step budget", async (t) => {
+  let change;
+  node(t, (m) => {
+    if (m === "eth_simulateV1") {
+      const result = simulatedBlock(hash);
+      change(result[0]);
+      return result;
+    }
+  });
+  for (change of [
+    (b) => (b.parentHash = "0x" + "ff".repeat(32)),
+    (b) => (b.number = "0x44"),
+    (b) => b.calls.pop(),
+    (b) => (b.calls[0].returnData = "0x00"),
+    (b) => (b.calls[1].status = "0x0"),
+    (b) => (b.calls[2].logs = []),
+    (b) => (b.calls[3].logs[0].address = samples[1].from),
+    (b) => (b.calls[1].logs[0].data = hash),
+    (b) => (b.calls[3].logs[0].topics[1] = hash),
+    (b) => (b.calls[2].gasUsed = "0x0"),
+    (b) => (b.calls[0].gasUsed = "123"),
+  ])
+    await assert.rejects(
+      estimateGuidedRound(new AbortController().signal),
+      /RUNTIME|BUDGET/,
+    );
+});
+test("guided budget fails on a reorg or cancellation", async (t) => {
+  node(t, (m, p) => {
+    if (m === "eth_simulateV1") return simulatedBlock(hash);
+    if (m === "eth_getBlockByNumber" && p[0] === "0x42")
+      return { number: "0x42", hash: "0x" + "ee".repeat(32) };
+  });
+  await assert.rejects(
+    estimateGuidedRound(new AbortController().signal),
+    /REORG/,
+  );
+  await assert.rejects(estimateGuidedRound(AbortSignal.abort()), {
+    name: "AbortError",
+  });
 });
 test("a public fee pins both deployment simulations and rechecks the same block without an account", async (t) => {
   const requests = node(t);

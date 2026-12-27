@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { useSale } from "./useSale";
 import type { PublicEstimate } from "./deployment.mts";
+import type { RoundBudget } from "./roundBudget.mts";
 import { testnet } from "./testnet.mts";
 import { short, fmt } from "./model";
 import { allocate, examples } from "./allocation.mts";
@@ -36,16 +37,87 @@ type Translate = (en: string, zh: string) => string;
 type Props = { s: Sale; t: Translate };
 const faucet = "https://www.bnbchain.org/en/testnet-faucet";
 
+function Budget({
+  result,
+  t,
+  wallet,
+}: {
+  result: RoundBudget;
+  t: Translate;
+  wallet: boolean;
+}) {
+  const labels = {
+    deploy: t("Deploy", "部署"),
+    join: t("Bid", "认购"),
+    settle: t("Settle", "结算"),
+    claim: t("Claim", "领取"),
+  };
+  return (
+    <div className="fee-result round-budget">
+      <div>
+        <span>{t("Est. total for 4 transactions", "预计四笔交易合计")}</span>
+        <b>{result.fee} tBNB</b>
+      </div>
+      <div>
+        <span>
+          {t("1,800-credit sample", "1,800 积分公开样例")} · {result.gwei} Gwei
+        </span>
+        <a
+          href={testnet.explorer + "block/" + result.block}
+          target="_blank"
+          rel="noreferrer"
+        >
+          #{result.block}
+          <ArrowUpRight />
+        </a>
+      </div>
+      {result.shortfall && (
+        <strong className="budget-short">
+          {t("Estimated shortfall for all four steps", "完成整轮预计还差")}{" "}
+          {result.shortfall} tBNB
+        </strong>
+      )}
+      <details>
+        <summary>
+          {t("Cost by step", "查看每笔费用")}
+          <ChevronDown />
+        </summary>
+        <ol>
+          {result.steps.map(({ action, fee }) => (
+            <li key={action}>
+              <span>{labels[action]}</span>
+              <span>{fee} tBNB</span>
+            </li>
+          ))}
+        </ol>
+      </details>
+      <p>
+        {wallet
+          ? t(
+              "Uses your wallet’s deployment estimate and gas price. The last three steps use simulated gas. Actual costs may vary.",
+              "部署费和 Gas 单价取自钱包预检，后三步用量来自公开样例模拟。实际费用可能变化。",
+            )
+          : t(
+              "Simulated with a public example. No tBNB spent. Check your wallet for final fees.",
+              "只读模拟未花费测试币。实际费用以钱包确认为准。",
+            )}
+      </p>
+    </div>
+  );
+}
+
 function FeeLine({
   t,
   guided,
   available,
+  quote,
 }: {
   t: Translate;
   guided: boolean;
   available: boolean;
+  quote?: Sale["quote"];
 }) {
-  const [result, setResult] = useState<PublicEstimate>();
+  const [result, setResult] = useState<PublicEstimate | RoundBudget>();
   const [status, setStatus] = useState<
     "idle" | "pending" | "unavailable" | "mismatch"
   >("idle");
@@ -70,6 +142,24 @@ function FeeLine({
       setStatus("unavailable");
     }, 25000);
     try {
+      if (guided) {
+        const { estimateGuidedRound } = await import("./roundBudget.mts");
+        job.signal.throwIfAborted();
+        try {
+          const budget = await estimateGuidedRound(job.signal, quote);
+          if (!job.signal.aborted) {
+            setResult(budget);
+            setStatus("idle");
+          }
+          return;
+        } catch (error) {
+          job.signal.throwIfAborted();
+          // If neither public node supports block simulation, preserve the
+          // deployment-only estimate. Never replace a failed integrity check.
+          if (quote || !(error instanceof Error) || error.message !== "RPC")
+            throw error;
+        }
+      }
       const { estimateWithoutWallet } = await import("./deployment.mts");
       const fee = await estimateWithoutWallet(guided, job.signal);
       if (!job.signal.aborted) {
@@ -109,10 +199,16 @@ function FeeLine({
             {pending
               ? t("Estimating… Cancel", "估算中 · 取消")
               : result
-                ? t("Refresh estimate", "刷新估算")
+                ? guided
+                  ? t("Refresh round estimate", "刷新整轮估算")
+                  : t("Refresh estimate", "刷新估算")
                 : status !== "idle"
                   ? t("Retry estimate", "重新估算")
-                  : t("Estimate fee · No wallet", "免连钱包估算部署费")}
+                  : guided
+                    ? quote
+                      ? t("Estimate all 4 steps", "估算整轮费用")
+                      : t("Estimate round · No wallet", "免连钱包估算整轮费用")
+                    : t("Estimate fee · No wallet", "免连钱包估算部署费")}
           </button>
         )}
         <a href={faucet} target="_blank" rel="noreferrer">
@@ -122,32 +218,40 @@ function FeeLine({
         </a>
       </div>
       <div role="status" aria-live="polite" aria-atomic="true">
-        {result && (
-          <div className="fee-result">
-            <div>
-              <span>{t("Est. deployment fee", "预计部署费用")}</span>
-              <b>{result.fee} tBNB</b>
+        {result &&
+          ("steps" in result ? (
+            <Budget result={result} wallet={!!quote} t={t} />
+          ) : (
+            <div className="fee-result">
+              <div>
+                <span>{t("Est. deployment fee", "预计部署费用")}</span>
+                <b>{result.fee} tBNB</b>
+              </div>
+              <div>
+                <span>
+                  {result.units} gas × {result.gwei} Gwei
+                </span>
+                <a
+                  href={testnet.explorer + "block/" + result.block}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  #{result.block} <ArrowUpRight />
+                </a>
+              </div>
+              <p>
+                {guided &&
+                  t(
+                    "Full simulation unavailable. Deployment only. ",
+                    "整轮模拟暂不可用，仅显示部署费。",
+                  )}
+                {t(
+                  "Uses the node’s current gas price. Bids, settlement and claims cost extra gas. Connect to check your balance.",
+                  "按节点当前 Gas 单价估算。认购、结算和领取另需 Gas。连接后可核对余额。",
+                )}
+              </p>
             </div>
-            <div>
-              <span>
-                {result.units} gas × {result.gwei} Gwei
-              </span>
-              <a
-                href={testnet.explorer + "block/" + result.block}
-                target="_blank"
-                rel="noreferrer"
-              >
-                #{result.block} <ArrowUpRight />
-              </a>
-            </div>
-            <p>
-              {t(
-                "Uses the node’s current gas price. Bids, settlement and claims cost extra gas. Connect to check your balance.",
-                "按节点当前 Gas 单价估算。认购、结算和领取另需 Gas。连接后可核对余额。",
-              )}
-            </p>
-          </div>
-        )}
+          ))}
         {status === "mismatch" && (
           <p className="fee-error">
             {t(
@@ -158,10 +262,15 @@ function FeeLine({
         )}
         {status === "unavailable" && (
           <p className="fee-error">
-            {t(
-              "Couldn’t verify a testnet estimate. Retry or use the wallet check.",
-              "暂时无法核实测试网费用。可重试，或连接后进行钱包预检。",
-            )}
+            {quote
+              ? t(
+                  "Round estimate unavailable. Your wallet check covers deployment only.",
+                  "整轮估算暂不可用，钱包预检仅覆盖部署费用。",
+                )
+              : t(
+                  "Couldn’t verify a testnet estimate. Retry or use the wallet check.",
+                  "暂时无法核实测试网费用。可重试，或连接后进行钱包预检。",
+                )}
           </p>
         )}
       </div>
@@ -577,8 +686,8 @@ export default function TestnetSetup({
           <p className="round-rule">
             {guided
               ? t(
-                  "The last seat is open to anyone for 10 minutes after deployment. Submit your bid before sharing the link.",
-                  "部署后有 10 分钟认购。最后一席向所有人开放，请先认购再分享链接。",
+                  "Confirm four transactions, then sign to decrypt. The last seat is public. Bid within 10 minutes of deployment, before sharing the link.",
+                  "部署、认购、结算、领取各确认一次，最后签名解密。最后一席对外开放，请在部署后 10 分钟内完成认购，再分享链接。",
                 )
               : t(
                   "The first bid starts a 10-minute window. Anyone can settle when all three seats fill or time runs out.",
@@ -656,10 +765,15 @@ export default function TestnetSetup({
           )}
           <div className="setup-foot">
             <FeeLine
-              key={wallet || busy ? "checking" : String(guided)}
+              key={
+                busy || s.tx
+                  ? "busy"
+                  : String(guided) + (wallet ? "wallet" : "public")
+              }
               t={t}
               guided={guided}
-              available={!wallet && !busy}
+              available={!busy && !s.tx && (!wallet || (guided && !!q))}
+              quote={q}
             />
             <button
               key={s.tx || step}
