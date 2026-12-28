@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  margin: 0 8px 0 auto;
+  margin: 0 0 0 auto;
 }
 .demo-video {
   min-height: 40px;
@@ -47,7 +47,7 @@
   display: block;
   width: 15px;
 }
-@media (max-width: 1120px) {
+@media (max-width: 950px) {
   .frame .subbar:has(.proof-tools) {
     flex-wrap: wrap;
   }
@@ -114,9 +114,10 @@
 }
 .check-menu summary svg:last-child {
   width: 14px;
+  transform: rotate(180deg);
 }
 .check-menu[open] summary svg:last-child {
-  transform: rotate(180deg);
+  transform: none;
 }
 .check-menu summary:hover,
 .check-menu[open] summary,
@@ -131,17 +132,45 @@
   border: 1px solid #34454f;
   border-radius: 12px;
   position: absolute;
-  right: 0;
-  min-width: 184px;
+  left: 0;
+  bottom: calc(100% + 4px);
+  width: min(246px, 88vw);
+  max-height: 75dvh;
+  overflow-y: auto;
   box-shadow: 0 10px 30px #0007;
 }
-.check-menu button {
+.check-menu button,
+.check-menu a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #dbe6ed;
   justify-content: flex-start;
   padding: 12px;
   border-radius: 8px;
 }
-.check-menu button:hover {
+.check-menu a svg:last-child {
+  margin-left: auto;
+}
+.check-menu :is(button, a):hover,
+.check-menu :is(button, a):focus-visible {
   background: #203133;
+  color: var(--mint);
+}
+@media (max-width: 680px) {
+  .frame footer {
+    flex-direction: row;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .frame footer .project-links {
+    gap: 10px;
+  }
+  .frame footer .project-links svg {
+    display: none;
+  }
 }
 .demo-page .description .bid-headline {
   font-size: clamp(32px, 4.1vw, 54px);
@@ -165,13 +194,6 @@
 }
 .demo-page .description .stats {
   margin-top: 20px;
-}
-.demo-page .home-rehearsal {
-  display: flex;
-  margin: 6px auto 0;
-  font-size: 12px;
-  color: #b7c8d9;
-  min-height: 28px;
 }
 .demo-page .title {
   gap: 8px;
@@ -312,9 +334,6 @@
   .demo-page .form {
     margin: 18px 0;
   }
-  .demo-page .book .home-rehearsal {
-    margin-top: 0;
-  }
   .setup-grid .setup-panel {
     padding: 19px 24px;
   }
@@ -352,9 +371,6 @@
   .check-menu summary {
     font-size: 12px;
     gap: 3px;
-  }
-  .frame .subbar .check-menu summary svg:last-child {
-    display: inline-block;
   }
   .check-menu summary svg:first-child {
     display: none;

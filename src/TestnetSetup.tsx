@@ -30,7 +30,6 @@ import Orbit from "./Orbit";
 import PublicRoundPanel from "./PublicRoundPanel";
 import GuidedCheck from "./GuidedCheck";
 import BrowserCheck from "./BrowserCheck";
-import { reviewQuery } from "./journalUrl.mts";
 
 type Sale = ReturnType<typeof useSale>;
 type Translate = (en: string, zh: string) => string;
@@ -527,7 +526,14 @@ function SampleSplit({ t, available }: { t: Translate; available: boolean }) {
           "这里只演示怎么分。上链认购时需另外输入金额。",
         )}
       </p>
-      {available && <GuidedCheck key={bid} bid={bid} t={t} />}
+      {available && (
+        <details className="guided-tools">
+          <summary>
+            {t("Try without a wallet", "免钱包演练")} <ChevronDown />
+          </summary>
+          <GuidedCheck key={bid} bid={bid} t={t} />
+        </details>
+      )}
     </div>
   );
 }
@@ -642,12 +648,12 @@ export default function TestnetSetup({
           <p className="setup-purpose">
             {guided
               ? t(
-                  "Create a test sale with two example bids. Take the last seat, then open your private receipt to see your share and refund.",
-                  "先创建一轮模拟发行，前两席已有样例。你用测试积分认购最后一席，再解密查看分到的 NOVA 和退回的积分。",
+                  "Take the last seat alongside two example bids. Open your private receipt to see your allocation and refund.",
+                  "前两席使用公开样例。认购最后一席，查看你的分配和退款。",
                 )
               : t(
-                  "Create a test sale and invite two other wallets. Each bidder submits a private amount and can open their own receipt.",
-                  "创建一轮模拟发行，邀请另外两个钱包。每人单独加密认购，最后用自己的钱包查看分配和退款。",
+                  "Invite two other wallets. Each bidder submits a private amount and opens their own receipt.",
+                  "邀请另外两个钱包。各自加密认购，分别查看自己的回执。",
                 )}
           </p>
           {guided && !wallet && !busy && !s.tx && (
@@ -656,6 +662,9 @@ export default function TestnetSetup({
               type="button"
               onClick={() => {
                 const trial = document.getElementById("guided-trial");
+                const tools =
+                  trial?.querySelector<HTMLDetailsElement>(".guided-tools");
+                if (tools) tools.open = true;
                 trial
                   ?.querySelector<HTMLButtonElement>(
                     ".split-choices [aria-pressed=true]",
@@ -737,8 +746,8 @@ export default function TestnetSetup({
               <ArrowRight />
               {!wallet
                 ? t(
-                    "Connect a test wallet. You’ll check your balance before spending any tBNB.",
-                    "先连接测试钱包，再检查测试币余额。连接时不发交易。",
+                    "Connect a test wallet to check your tBNB balance.",
+                    "连接测试钱包，先检查 tBNB 余额。",
                   )
                 : !q
                   ? t(
@@ -900,24 +909,20 @@ export default function TestnetSetup({
         </section>
         <Preview s={s} t={t} />
       </div>
-      {!s.tx && <BrowserCheck t={t} disabled={!!busy} />}
       {!busy && !s.tx && (
         <div className="setup-inspect">
           <PublicRoundPanel t={t} addr="" open={s.inspect} />
-          <a
-            className="open-review"
-            href={reviewQuery}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <FileCheck2 />
-            {t(
-              "Verify exported logs without a wallet",
-              "打开交易记录，免钱包核验",
-            )}
-            <ArrowUpRight />
-          </a>
         </div>
+      )}
+      {!s.tx && (
+        <details className="optional-check">
+          <summary>
+            <ShieldCheck />
+            {t("Check browser compatibility", "检查浏览器兼容性")}
+            <ChevronDown />
+          </summary>
+          <BrowserCheck t={t} disabled={!!busy} />
+        </details>
       )}
     </>
   );

@@ -2877,6 +2877,48 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     });
     return log;
   }
+  it("keeps diagnostics out of the bid flow until the visitor opens them", async () => {
+    const c = await client(0, origin + "/", true, "none");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.locator(".instant").waitFor();
+    const visible = () => page.locator("body").innerText();
+    assert.doesNotMatch(
+      await visible(),
+      /Hackathon|Zama track|Verify FHE|Access & gas|0xA7D2|0x03F4/,
+    );
+    assert.match(await visible(), /Local simulation/);
+    assert.match(await visible(), /Bidder 1/);
+    assert.equal(await page.locator("header .wallet").count(), 0);
+    const tools = page.locator("footer .check-menu");
+    await tools.locator("summary").press("Enter");
+    assert.equal(await tools.locator("a:visible,button:visible").count(), 4);
+    assert.equal(
+      await tools.locator(".review-link").getAttribute("href"),
+      "?view=transactions",
+    );
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: /Why privacy|Compare/ })
+      .first()
+      .click();
+    await page.locator(".take-b").click();
+    assert.equal(await page.locator(".pair-run").count(), 0);
+    assert.ok(await page.locator(".check-now").isVisible());
+    await page.getByRole("button", { name: "Testnet", exact: true }).click();
+    await page.locator(".setup-panel").waitFor();
+    assert.ok(await page.locator("header .wallet").isVisible());
+    assert.doesNotMatch(
+      await visible(),
+      /Browser encryption check|Open a saved report|Input hash|Access & gas/,
+    );
+    assert.ok(await page.locator(".watch form").isVisible());
+    await page.locator(".guided-tools > summary").click();
+    assert.ok(await page.locator(".guided-check button").isVisible());
+    await page.locator(".lang").click();
+    assert.match(await visible(), /开始测试网演练/);
+    assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
+  });
   it("follows a testnet fragment in the same tab without connecting or losing the local bid", async () => {
     const c = await client(0, origin + "/", true, "okx");
     const { page } = c;
@@ -2886,8 +2928,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const amount = page.locator(".amount input");
     await amount.fill("1777");
     await page.evaluate(() => (location.hash = "#testnet"));
-    await page.locator(".bt-action").waitFor();
+    await page.locator(".optional-check > summary").waitFor();
     await page.goBack();
+    await page.locator(".instant").waitFor();
+    await page.locator(".check-menu summary").click();
     await link.waitFor();
     assert.equal(await amount.inputValue(), "1777");
     assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
@@ -2907,6 +2951,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         inputProof: "0x9876",
       };
     });
+    await page.locator(".optional-check > summary").click();
     const button = page.locator(".bt-action");
     await button.waitFor();
     await page.locator(".split-choices button").first().click();
@@ -3123,6 +3168,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         inputProof: "0x1234",
       };
     });
+    await page.locator(".optional-check > summary").click();
     const run = page.locator(".bt-action");
     await run.click();
     await started.promise;
@@ -3135,9 +3181,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await run.click();
     await started.promise;
     await page.evaluate(() => (location.hash = "#simulation"));
-    await page.locator(".home-rehearsal").waitFor();
+    await page.locator(".instant").waitFor();
     gate.resolve();
     await page.evaluate(() => (location.hash = "#testnet"));
+    await page.locator(".optional-check > summary").click();
     await run.waitFor();
     assert.equal(await page.locator(".bt-result,.bt-steps").count(), 0);
     assert.deepEqual(

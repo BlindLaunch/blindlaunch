@@ -64,7 +64,7 @@ import { useSale } from "./useSale";
 import { fmt, short } from "./model";
 import { DemoMath, SplitReason } from "./DemoMath";
 import { rehearsalQuery } from "./guidedUrl.mts";
-import { threeQuery } from "./journalUrl.mts";
+import { reviewQuery, threeQuery } from "./journalUrl.mts";
 import "./demo.css";
 import "./onboarding.css";
 
@@ -329,7 +329,11 @@ function App({
     join: "",
     done: "",
   };
-  const demoNames = ["0xA7D2…E91B", "0x03F4…67CA", self];
+  const demoNames = [
+    t("Bidder 1", "认购者 1"),
+    t("Bidder 2", "认购者 2"),
+    self,
+  ];
   const action = s.action;
   const nextTask = s.tx
     ? t("Check confirmation", "核对交易确认")
@@ -397,34 +401,34 @@ function App({
               <Globe2 />
               {en ? "中文" : "EN"}
             </button>
-            <button
-              className="wallet"
-              title={
-                s.live && s.wallet
-                  ? t("View account", "查看当前账号")
-                  : undefined
-              }
-              disabled={!!s.busy || blocked}
-              onClick={() => {
-                if (!s.live) {
-                  goTop("testnet");
-                  return;
+            {(s.live || s.addr || s.wallet || s.saved) && (
+              <button
+                className="wallet"
+                title={
+                  s.live && s.wallet
+                    ? t("View account", "查看当前账号")
+                    : undefined
                 }
-                if (s.wallet) showAccount(true);
-                else wallets.start();
-              }}
-            >
-              <Wallet />
-              {s.live && s.wallet
-                ? short(s.wallet.account)
-                : s.live
-                  ? t("Connect wallet", "连接钱包")
-                  : s.addr
-                    ? t("Back to round", "返回轮次")
-                    : s.wallet
-                      ? t("Back to testnet", "返回测试网")
-                      : t("BSC Testnet", "BSC 测试网")}
-            </button>
+                disabled={!!s.busy || blocked}
+                onClick={() => {
+                  if (!s.live) {
+                    goTop("testnet");
+                    return;
+                  }
+                  if (s.wallet) showAccount(true);
+                  else wallets.start();
+                }}
+              >
+                <Wallet />
+                {s.live && s.wallet
+                  ? short(s.wallet.account)
+                  : s.live
+                    ? t("Connect wallet", "连接钱包")
+                    : s.addr
+                      ? t("Back to round", "返回轮次")
+                      : t("Back to testnet", "返回测试网")}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -474,57 +478,13 @@ function App({
                 rel="noreferrer"
               >
                 <BadgeCheck />
-                {t("Verify 8 testnet transactions", "核验 8 笔测试网交易")}
+                {t("Verify a testnet sale", "核验测试网轮次")}
                 <span>{t("No wallet needed", "无需钱包")}</span>
                 <ArrowUpRight />
               </a>
               <DemoVideo t={t} />
             </div>
           )}
-          <details
-            ref={checks}
-            className={"check-menu" + (trace || verify ? " current" : "")}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.currentTarget.open = false;
-              e.currentTarget.querySelector("summary")?.focus();
-            }}
-            onBlur={(e) => {
-              if (
-                e.relatedTarget &&
-                !e.currentTarget.contains(e.relatedTarget as Node)
-              )
-                e.currentTarget.open = false;
-            }}
-          >
-            <summary>
-              <ShieldCheck />
-              <span>{t("Technical checks", "技术验证")}</span>
-              <span className="compact-mode">{t("Checks", "验证")}</span>
-              <ChevronDown />
-            </summary>
-            <div>
-              <button
-                disabled={!!s.busy}
-                aria-pressed={verify}
-                onClick={() => {
-                  if (verify) checks.current!.open = false;
-                  else choose(demoRound === "B" ? "verify-b" : "verify");
-                }}
-              >
-                <Fingerprint />
-                {t("Verify FHE", "加密实测")}
-              </button>
-              <button
-                disabled={!!s.busy}
-                aria-pressed={trace}
-                onClick={() => choose("trace")}
-              >
-                <Activity />
-                {t("Access & gas", "权限与 Gas")}
-              </button>
-            </div>
-          </details>
         </div>
         <Verifier
           t={t}
@@ -593,7 +553,7 @@ function App({
                   <div className="kicker">
                     <span className="dot" />
                     {!s.live
-                      ? t("NOVA · NO WALLET", "NOVA · 无需钱包")
+                      ? "NOVA"
                       : s.stale
                         ? t("UPDATE NEEDED", "待刷新")
                         : s.settled
@@ -699,10 +659,12 @@ function App({
                                   ? t("How many NOVA?", "你想认购多少份？")
                                   : t("My bid", "我的认购")}
                     </h2>
-                    <span className="pill">
-                      <LockKeyhole />
-                      {s.live ? "Zama FHE" : t("Demo", "模拟")}
-                    </span>
+                    {s.live && (
+                      <span className="pill">
+                        <LockKeyhole />
+                        Zama FHE
+                      </span>
+                    )}
                   </div>
                   {(!s.live ? !preview : c && (s.joined || !s.closed)) && (
                     <Progress labels={steps} step={step} />
@@ -982,9 +944,9 @@ function App({
                     >
                       {demoRound ? <Fingerprint /> : <Columns2 />}
                       {demoRound === "A"
-                        ? t("Check encrypted sample A", "复核 A 轮加密样例")
+                        ? t("Verify round A", "核验 A 轮")
                         : demoRound === "B"
-                          ? t("Check encrypted sample B", "复核 B 轮加密样例")
+                          ? t("Verify round B", "核验 B 轮")
                           : t(
                               "Explore the two standard examples",
                               "查看两组标准样例",
@@ -1187,31 +1149,75 @@ function App({
                     )}
                     <ChevronRight />
                   </button>
-                  {!s.live && !s.joined && (
-                    <a
-                      className="home-rehearsal"
-                      href={rehearsalQuery}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t(
-                        "Test encryption without a wallet",
-                        "免钱包验证加密效果",
-                      )}
-                      <ArrowUpRight />
-                    </a>
-                  )}
                 </section>
               </div>
             </>
           )
         )}
         <footer>
-          <span>
-            <ShieldCheck />
-            {t("Built for the Zama track", "为 Zama 赛道构建")}
-          </span>
-          <span>BNB Privacy Hackathon · 2026—27</span>
+          <details
+            ref={checks}
+            className={"check-menu" + (trace || verify ? " current" : "")}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector("summary")?.focus();
+            }}
+            onBlur={(e) => {
+              if (
+                e.relatedTarget &&
+                !e.currentTarget.contains(e.relatedTarget as Node)
+              )
+                e.currentTarget.open = false;
+            }}
+          >
+            <summary>
+              <ShieldCheck />
+              <span>{t("Verification tools", "核验工具")}</span>
+              <ChevronDown />
+            </summary>
+            <div>
+              <a
+                className="review-link"
+                href={reviewQuery}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BadgeCheck />
+                {t("Verify transactions", "核验交易记录")}
+                <ArrowUpRight />
+              </a>
+              <a
+                className="home-rehearsal"
+                href={rehearsalQuery}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <OrbitIcon />
+                {t("Try without a wallet", "免钱包演练")}
+                <ArrowUpRight />
+              </a>
+              <button
+                disabled={!!s.busy}
+                aria-pressed={verify}
+                onClick={() => {
+                  if (verify) checks.current!.open = false;
+                  else goTop(demoRound === "B" ? "verify-b" : "verify");
+                }}
+              >
+                <Fingerprint />
+                {t("Verify FHE", "加密实测")}
+              </button>
+              <button
+                disabled={!!s.busy}
+                aria-pressed={trace}
+                onClick={() => goTop("trace")}
+              >
+                <Activity />
+                {t("Access & gas", "权限与 Gas")}
+              </button>
+            </div>
+          </details>
           <span className="project-links">
             <a
               href="https://github.com/BlindLaunch/blindlaunch"

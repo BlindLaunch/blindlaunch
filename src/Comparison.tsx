@@ -15,7 +15,7 @@ import {
 import { allocate, type Bids } from "./allocation.mts";
 import { lastBid, pair, targets } from "./fillRange.mts";
 import FillChart, { TargetResult } from "./FillChart";
-import { fmt, short } from "./model";
+import { fmt } from "./model";
 import {
   matchingSteps,
   reviewFailure,
@@ -85,7 +85,7 @@ export default function Comparison({
       ? t("Review saved report", "查看待复核报告")
       : report
         ? t("View testnet report", "查看测试网报告")
-        : t("Check access and gas", "复核两轮权限与 Gas");
+        : t("Check both rounds", "核验两轮结果");
   const insight =
     target <= b
       ? t(
@@ -320,122 +320,124 @@ export default function Comparison({
           )}
         </small>
       </section>
-      <section className="pair-run panel">
-        <div>
-          <h2>
-            {t("Replay A and B on BSC Testnet", "在 BSC 测试网复核 A、B 两轮")}
-          </h2>
-          <p>
-            {t(
-              "Four read-only calls check six claims, permissions on 24 fields and gas for eight steps at one block. Fixed samples only. No wallet or decryption.",
-              "只用固定样例，在同一区块做四次只读模拟，核验六次领取、24 个加密字段的权限和八步 Gas 消耗。无需钱包，不解密金额。",
-            )}
-          </p>
-        </div>
-        {busy ? (
-          <button className="pair-action" onClick={cancel}>
-            <RefreshCw className="spin" />
-            {t("Cancel", "停止复核")}
-            <X />
-          </button>
-        ) : (
-          <button
-            className="pair-action"
-            disabled={review.opening}
-            onClick={compare}
-          >
-            <Fingerprint />
-            {review.reference
-              ? t("Compare at latest block", "在最新区块对照")
-              : t("Check both rounds", "复核两轮")}
-          </button>
-        )}
-        {busy && <ReviewStatus progress={busy} t={t} />}
-        {failed && (
-          <p className="pair-line" role="alert">
-            <span>
-              {reviewFailure(failed, t)}{" "}
-              {report
-                ? t(
-                    "Showing the last successful check.",
-                    "下方保留上次成功记录。",
-                  )
-                : review.reference
-                  ? t("The reference remains unverified.", "原报告仍未核验。")
-                  : t(
-                      "Retry or open the saved example below.",
-                      "可重试或查看下方已保存的样例。",
-                    )}
-            </span>
-          </p>
-        )}
-        {report && (
-          <div className="pair-line" role="status">
-            <b className={previous ? "older-report" : ""}>
-              <Check />
-              {previous
-                ? t("Last successful check", "上次成功复核")
-                : t("Both passed", "两轮通过")}{" "}
-              · {t("24 fields", "24 个字段")}
-            </b>
-            <a
-              href={"https://testnet.bscscan.com/block/" + report.block}
-              target="_blank"
-              rel="noreferrer"
-            >
-              #{report.block}
-              <ArrowUpRight />
-            </a>
-            <span>
-              A {short(report.inputs[0])}　B {short(report.inputs[1])}
-            </span>
-            <a
-              href={
-                "data:application/json;charset=utf-8," +
-                encodeURIComponent(JSON.stringify(report, null, 2))
-              }
-              download={"BlindLaunch-pair-" + report.block + ".json"}
-            >
-              <Download />
-              {t("Report", "复核摘要")}
-            </a>
-          </div>
-        )}
-        <button className="inspect-trace" onClick={showTrace}>
-          {busy ? (
-            t(
-              "Follow this check in Access & gas",
-              "到「权限与 Gas」查看本次复核进度",
-            )
-          ) : review.reference ? (
-            t("Review saved block #", "复核已保存的区块 #") +
-            review.reference.target.block
-          ) : reports ? (
-            <>
-              <span>
-                {t("View permissions and gas", "查看权限与 Gas")} · #
-                {reports.trace.block}
-              </span>
-              {review.comparison && !previous && (
-                <span>
-                  {review.comparison.mode === "original"
-                    ? t("Original block", "原区块复跑")
-                    : t("Latest block comparison", "最新区块对照")}{" "}
-                  · {review.comparison.matched} / 16{" "}
-                  {t("match the report", "项与报告相符")}
-                </span>
+      {(busy || failed || report || review.reference) && (
+        <section className="pair-run panel">
+          <div>
+            <h2>
+              {t(
+                "Replay A and B on BSC Testnet",
+                "在 BSC 测试网复核 A、B 两轮",
               )}
-              <strong>
-                {matchingSteps(reports.trace.rounds)} / 8{" "}
-                {t("gas readings match", "步 Gas 相同")}
-              </strong>
-            </>
+            </h2>
+            <p>
+              {t(
+                "Checks access and gas for the two fixed examples. No wallet or decryption.",
+                "只读核对两组固定样例的权限和费用。无需钱包，不解密金额。",
+              )}
+            </p>
+          </div>
+          {busy ? (
+            <button className="pair-action" onClick={cancel}>
+              <RefreshCw className="spin" />
+              {t("Cancel", "停止复核")}
+              <X />
+            </button>
           ) : (
-            t("View saved permissions and gas", "查看已保存的权限与 Gas 样例")
+            <button
+              className="pair-action"
+              disabled={review.opening}
+              onClick={compare}
+            >
+              <Fingerprint />
+              {review.reference
+                ? t("Compare at latest block", "在最新区块对照")
+                : t("Check both rounds", "复核两轮")}
+            </button>
           )}
-          <ChevronRight />
-        </button>
-      </section>
+          {busy && <ReviewStatus progress={busy} t={t} />}
+          {failed && (
+            <p className="pair-line" role="alert">
+              <span>
+                {reviewFailure(failed, t)}{" "}
+                {report
+                  ? t(
+                      "Showing the last successful check.",
+                      "下方保留上次成功记录。",
+                    )
+                  : review.reference
+                    ? t("The reference remains unverified.", "原报告仍未核验。")
+                    : t(
+                        "Retry or open the saved example below.",
+                        "可重试或查看下方已保存的样例。",
+                      )}
+              </span>
+            </p>
+          )}
+          {report && (
+            <div className="pair-line" role="status">
+              <b className={previous ? "older-report" : ""}>
+                <Check />
+                {previous
+                  ? t("Last successful check", "上次成功复核")
+                  : t("Both passed", "两轮通过")}{" "}
+                · {t("24 fields", "24 个字段")}
+              </b>
+              <a
+                href={"https://testnet.bscscan.com/block/" + report.block}
+                target="_blank"
+                rel="noreferrer"
+              >
+                #{report.block}
+                <ArrowUpRight />
+              </a>
+              <a
+                href={
+                  "data:application/json;charset=utf-8," +
+                  encodeURIComponent(JSON.stringify(report, null, 2))
+                }
+                download={"BlindLaunch-pair-" + report.block + ".json"}
+              >
+                <Download />
+                {t("Report", "复核摘要")}
+              </a>
+            </div>
+          )}
+          <button className="inspect-trace" onClick={showTrace}>
+            {busy ? (
+              t(
+                "Follow this check in Access & gas",
+                "到「权限与 Gas」查看本次复核进度",
+              )
+            ) : review.reference ? (
+              t("Review saved block #", "复核已保存的区块 #") +
+              review.reference.target.block
+            ) : reports ? (
+              <>
+                <span>
+                  {t("View permissions and gas", "查看权限与 Gas")} · #
+                  {reports.trace.block}
+                </span>
+                {review.comparison && !previous && (
+                  <span>
+                    {review.comparison.mode === "original"
+                      ? t("Original block", "原区块复跑")
+                      : t("Latest block comparison", "最新区块对照")}{" "}
+                    · {review.comparison.matched} / 16{" "}
+                    {t("match the report", "项与报告相符")}
+                  </span>
+                )}
+                <strong>
+                  {matchingSteps(reports.trace.rounds)} / 8{" "}
+                  {t("gas readings match", "步 Gas 相同")}
+                </strong>
+              </>
+            ) : (
+              t("View saved permissions and gas", "查看已保存的权限与 Gas 样例")
+            )}
+            <ChevronRight />
+          </button>
+        </section>
+      )}
       {revealed && (
         <FillChart
           t={t}

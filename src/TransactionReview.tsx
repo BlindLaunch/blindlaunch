@@ -451,7 +451,7 @@ export default function TransactionReview({
               <dt>{t("Contract code", "合约代码")}</dt>
               <dd>
                 <CircleCheck />
-                {t("Matches this build", "与当前版本一致")}
+                {t("Matches BlindLaunch", "与 BlindLaunch 合约一致")}
               </dd>
             </div>
             {result.accessChecked ? (

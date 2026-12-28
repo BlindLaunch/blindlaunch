@@ -61,7 +61,7 @@ export default function ReadOnly({ t, toggleLanguage, view }: Props) {
           </a>
           <span>
             <ShieldCheck />
-            {t("Read only", "只读核验")} · BSC Testnet · 97
+            {t("Read only", "只读核验")} · BSC Testnet
           </span>
         </div>
         {featured && (

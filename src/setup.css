@@ -362,12 +362,51 @@
 .setup-inspect {
   margin-top: 18px;
 }
-.open-review {
-  min-height: 40px;
-  margin-top: 6px;
+.optional-check {
+  margin-top: 10px;
+}
+.guided-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.optional-check > summary,
+.guided-tools > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  cursor: pointer;
+  width: fit-content;
+  list-style: none;
   font-size: 13px;
-  color: var(--mint);
+  color: #b4cad8;
   font-weight: 600;
+}
+.guided-tools > summary {
+  justify-content: space-between;
+  width: 100%;
+  color: var(--mint);
+}
+:is(.guided-tools, .optional-check) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.guided-tools, .optional-check) > summary:is(:hover, :focus-visible) {
+  color: var(--mint);
+}
+:is(.guided-tools, .optional-check) > summary svg {
+  width: 16px;
+  height: 16px;
+}
+:is(.guided-tools, .optional-check)[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.guided-tools .guided-check {
+  border: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+.optional-check .browser-test {
+  margin: 0;
 }
 .setup-inspect .watch {
   display: grid;
@@ -795,8 +834,7 @@ body {
   }
 }
 @media (max-width: 675px) {
-  .subbar .modes button > span:not(.compact-mode),
-  .check-menu summary > span:not(.compact-mode) {
+  .subbar .modes button > span:not(.compact-mode) {
     display: none;
   }
   .compact-mode {
