@@ -33,7 +33,7 @@ import { normalizeSale } from "./publicRound.mts";
 import { atBlock } from "./replay.mts";
 import { testnet } from "./testnet.mts";
 import { short } from "./model";
-import DemoVideo from "./DemoVideo";
+import DemoVideo, { DemoReceipts } from "./DemoVideo";
 import TransactionShare from "./TransactionShare";
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
@@ -369,8 +369,8 @@ export default function TransactionReview({
   const body = three
     ? result
       ? t(
-          "One operator used three wallets to test a sale with encrypted bids. Each wallet claimed its share and can read only its own receipt.",
-          "同一人使用三个测试钱包完成了加密认购。三个钱包均已领取各自份额，每个钱包只能查看自己的回执。",
+          "Zama FHE lets the sale split 3,000 NOVA without exposing earlier bids to later buyers. One tester used three wallets. Each claimed its share and has access only to its own receipt.",
+          "合约用 Zama FHE 分配 3,000 份 NOVA，后入场的人看不到先前的认购额。同一人使用三个测试钱包完成了领取，每个钱包只能查看自己的回执。",
         )
       : t(
           "BlindLaunch allocates tokens using encrypted bids. Check three test wallets’ bids, claims and receipt permissions directly on BSC Testnet. No wallet or signature needed.",
@@ -427,10 +427,11 @@ export default function TransactionReview({
             <DemoVideo receipts t={t} />
             <small>
               {t(
-                "The video shows the test amounts. Public checks verify permissions without decrypting them.",
-                "视频展示授权解密后的测试金额。网页只核对链上权限，不解密金额。",
+                "The amounts come from the video. The public check verifies permissions without decrypting amounts.",
+                "金额来自演示视频。链上核验只检查访问权限，不解密金额。",
               )}
             </small>
+            <DemoReceipts t={t} />
           </div>
         )}
         <div className="tx-contract">

@@ -92,6 +92,10 @@ The browser tests cover an offline or cancelled report refresh, a one-wallet sal
 
 ## Review a deployed round without a wallet
 
+The [published round](https://blindlaunch-zama-9b67.vercel.app/?view=three) and `npm run verify:published` both read the [same eight transactions](../fixtures/bsc97-150948513.json). The verifier checks receipt status, events, wallet pairs, runtime code and access at one block. It checks the block hash again before returning success. The public RPC is a trust assumption. For a second view, compare the transaction links with BscScan.
+
+The [video example](judge.md#3-compare-the-recording-with-the-local-calculation) uses only the three bids disclosed by the operator. Expanding the table runs no wallet or network operation. The calculation is available even if the public check fails. A displayed total cannot establish a successful chain check. The transaction export contains no amounts.
+
 Opening an invitation checks the public BSC Testnet contract and seats before enabling wallet connection. The invitation and inspector share a snapshot pinned to one block. The preview distinguishes open, full, expired and settled rounds. A visible invitation refreshes about every 20 seconds while there is activity left to complete, sooner near the deadline, and on return to the tab. The countdown is approximate. Only the observed block timestamp closes an unfilled round.
 
 Editing the address clears the preview. A failed read or a block older than the last accepted snapshot also removes the connection action until another check succeeds. A connected wallet independently verifies the contract and state. A public read never reserves a seat or demonstrates successful private decryption.
@@ -122,7 +126,7 @@ Counting permutations of each sorted triple covers 3,001³ = 27,027,009,001 poss
 
 ## Before real use
 
-- Complete a persistent BSC testnet round with three independent participants and a recorded wallet-authorized receipt. Retain transaction links and verify the runtime against the published commit.
+- Repeat the deployed three-wallet test with three independently operated wallets. The published run tested distinct addresses under one operator. A follow-up should measure how often first-time participants complete the round and open their receipts unaided. Collect feedback with consent and keep personal amounts private.
 - Review admission, collusion and denial of service. A public slot can be occupied with an encrypted zero bid. A person may control multiple wallets. The current contract deliberately has no proof of personhood.
 - Review privacy leakage from individual results, public timing, relayer metadata, and guided examples. Separately assess browser integrity and the assumptions of the Zama host contracts, coprocessors, ACL and key management.
 - No transferable balances, payment custody, token redemption or mainnet deployment are implemented. Real assets require a separate design, independent review and operational controls. Do not send funds.

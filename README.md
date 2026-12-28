@@ -1,12 +1,29 @@
 # BlindLaunch
 
-BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB Privacy Hackathon. A public launchpad can show how many places are taken without publishing the size of each order. The sale uses a fixed price, an encrypted per-wallet cap and private receipts.
+BlindLaunch lets a community sell a fixed supply at a fixed price without giving late buyers a preview of earlier orders. Zama FHE computes the allocation and refund on encrypted bids. Each buyer can open their own receipt. This three-seat prototype runs on BSC Testnet with non-transferable test credits and NOVA.
 
 **[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
 
-The verifier runs automatically without a wallet. Choose **By wallet** to match each bid to its claim, or **Timeline** to see all eight transactions in order. One operator controlled the three test wallets. [At 1:46 in the demo](https://youtu.be/BvC96zdfZ6E?t=106), each wallet authorizes decryption of its own receipt. The public check verifies access permissions without revealing any amounts.
+## Why keep bids sealed?
 
-[Compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Choose **Pick A** or **Pick B** before seeing the earlier bids. The same request for 1,800 NOVA gets 1,200 in A and 1,000 in B. The white tick marks your minimum fill. Select **Check access and gas** to run the two fixed encrypted samples on BSC Testnet. The browser shows both rounds at the same block. [Verification notes](docs/verification.md) explain what the tests establish.
+[Choose a round](https://blindlaunch-zama-9b67.vercel.app/#compare) if you need at least 1,100 NOVA. Your request is 1,800. Each sale has 3,000 units and 4,800 in total requests. Only the earlier bids differ.
+
+| Example | Earlier bids | You receive | Your refund | Target |
+| --- | --- | ---: | ---: | --- |
+| A | 600 and 2,400 | 1,200 | 600 | 100 above |
+| B | 1,400 and 1,600 | 1,000 | 800 | 100 short |
+
+With a public order book, the last buyer can calculate both outcomes before entering. The first buyer never had that choice. Sealed bids remove that preview. Seat order and timing stay public, and a buyer may still infer information from their own fill.
+
+## What you can verify without a wallet
+
+1. **On BSC Testnet** the [public verifier](https://blindlaunch-zama-9b67.vercel.app/?view=three) matches the sale code, eight transactions and permissions on 12 encrypted fields at a common snapshot. Under **By wallet**, each bid is paired with its claim by sender. One operator controlled the three test wallets.
+2. **In the recording** [each wallet authorizes decryption](https://youtu.be/BvC96zdfZ6E?t=106). Open **Recalculate the three demo receipts** on the verifier to check the disclosed bids against the [local allocation rule](src/allocation.mts). Public claim events reveal neither the amounts nor whether the operator opened a receipt.
+3. **In the code** follow [encrypted input, settlement and claims](contracts/BlindLaunch.sol#L54-L103), [the permission checks](contracts/test/ReceiptAccessProbe.sol) and [the paired contract test](test/sale.js). [Run the checks locally](#reproduce) or inspect the [CI results](https://github.com/BlindLaunch/blindlaunch/actions/workflows/check.yml).
+
+## Additional simulations
+
+**Check access and gas** in the comparison runs two fixed encrypted samples on BSC Testnet at the same block. These calls simulate the two examples. Only A uses the bids disclosed in the three-wallet recording. [Verification notes](docs/verification.md) explain what each test establishes.
 
 [Open a public report from block 149737027](https://blindlaunch-zama-9b67.vercel.app/#trace/v1/3ca896ec7c78768ce4ca9e1c73e3cd586b53edd15645c506cd492b8799037cc8/149737027/98292af2e864c5ef1d0a52e2c9e3e60e16c828337b4f8c439accf84a7dd43dcc/961168.478001.403082.401082.230462.248544.248544.248544.961168.478001.403082.401082.230462.248544.248544.248544) and select **Check report**. The app compares 16 gas readings without a wallet. If neither node retains the original state, the result shows which newer block was used.
 
@@ -113,7 +130,7 @@ For explorer source verification use `npm run export:solidity`. It writes two So
 3. Open the same link in separate browser profiles for three distinct test wallets. Verify the address on BscScan. The app checks runtime bytecode against its own build before reading or writing a sale.
 4. Submit the three example bids within ten minutes. The public list shows wallet addresses. Only the testnet path encrypts the amount. Refresh if network state changes. A lone participant can settle after the window expires.
 5. When full, any connected account may select **Settle round**. Each bidder then chooses **Claim allocation**, then **Decrypt my receipt**. Review the one-day, contract-scoped permit in the wallet. The SDK uses in-memory storage in this app. A relayer may need time to process the latest transaction before decryption.
-6. Verify each receipt against the expected allocation. Confirm a different account cannot read it. Collect the contract address, transaction links and an approved demonstration with test values. Replace the draft evidence in the pitch before publication.
+6. Verify each receipt against the expected allocation. Confirm a different account cannot read it. Share the contract address and transaction links for review. Keep participant amounts private unless they explicitly agree to disclose them.
 
 ## How the rule works
 
@@ -150,6 +167,6 @@ For production, add an eligibility policy, a larger bounded allocation design, i
 - `contracts/BlindLaunch.sol` holds the one-round state machine. `test/sale.js` exercises the actual sale using the FHEVM Hardhat mock.
 - `@fhevm/solidity` 0.11.1 is the FHE operation library compatible with the local Hardhat plugin. The npm alias `@fhevm/bsc` pins the official 0.14.9 package for its BSC configuration. The browser uses `@zama-fhe/sdk` 3.9.2. The legacy relayer package is a peer of the mock plugin only.
 - `src/chain.ts` handles wallet and contract checks. `src/zama.ts` handles the encrypted input and the user permit. `src/allocation.mts` is the plaintext reference. Tests cover all 3,000 third bids with fixed peers and 12,167 ordered triples near rounding boundaries. `src/useSale.ts` separates their state.
-- `docs/submission.md` contains a draft submission and public thread. `docs/guide-zh.md` is the Chinese handoff.
+- [Judge walkthrough](docs/judge.md) links to the demo chapters, [HackQuest project](https://www.hackquest.io/zh-cn/projects/BlindLaunch-lHEDcK) and [public thread](https://x.com/BlindLaunchApp/status/2133530130362634551).
 
 See the [competition brief](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon), [Zama Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain) and [SDK chain configuration](https://docs.zama.org/protocol/sdk/guides/configuration).

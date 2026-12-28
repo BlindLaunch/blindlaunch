@@ -146,6 +146,72 @@
 .tx-summary .receipt-film small {
   margin: 0;
 }
+.film-math {
+  margin: 10px 0 -8px;
+  border-top: 1px solid #29433f;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.film-math summary,
+.film-math a {
+  padding: 10px 0;
+  color: var(--mint);
+  font-weight: 650;
+  cursor: pointer;
+}
+.film-math a {
+  display: inline-block;
+}
+.film-math summary:hover,
+.film-math a:hover {
+  color: white;
+}
+.film-math table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.film-math caption,
+.film-math p {
+  margin: 0;
+  text-align: left;
+  color: #bac9d7;
+}
+.film-math th,
+.film-math td {
+  text-align: right;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+.film-math th:first-child {
+  text-align: left;
+}
+.film-math thead th,
+.film-math tfoot th {
+  padding: 9px 0;
+}
+.film-math thead {
+  color: #a7b7c8;
+}
+.film-math td:nth-child(3) {
+  color: var(--mint);
+}
+.film-math tfoot {
+  font-weight: 700;
+}
+.film-math p {
+  margin-top: 10px;
+}
+.film-math > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.film-math a span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .tx-switch,
 .pair-links {
   display: grid;

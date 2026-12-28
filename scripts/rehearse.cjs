@@ -1602,6 +1602,62 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.requests + c.writes + c.decryptions, 0);
   });
 
+  it("recalculates disclosed video examples offline only on the three-wallet showcase", async () => {
+    const c = await client(0, origin + "/", true, "none");
+    const { page } = c;
+    let calls = 0;
+    await page.route("https://*.bnbchain.org/**", (route) => {
+      calls++;
+      return route.abort();
+    });
+    await page.goto(origin + "/?view=three");
+    await page.locator(".tx-problem").waitFor();
+    const initial = calls;
+    const sample = page.locator(".film-math");
+    assert.equal(await sample.locator("table").isVisible(), false);
+    await sample.locator("summary").press("Enter");
+    assert.match(
+      await sample.locator("caption").innerText(),
+      /Local calculation/,
+    );
+    assert.deepEqual(
+      await sample
+        .locator("tbody tr,tfoot tr")
+        .evaluateAll((rows) =>
+          rows.map((row) =>
+            Array.from(row.querySelectorAll("td"), (cell) => cell.textContent),
+          ),
+        ),
+      [
+        ["600", "600", "0"],
+        ["2,400", "1,200", "1,200"],
+        ["1,800", "1,200", "600"],
+        ["4,800", "3,000", "1,800"],
+      ],
+    );
+    assert.deepEqual(
+      await sample
+        .locator("tbody a")
+        .evaluateAll((links) => links.map((link) => link.href)),
+      [106, 118, 131].map((time) => "https://youtu.be/BvC96zdfZ6E?t=" + time),
+    );
+    await page.locator(".lang").click();
+    assert.match(await sample.locator("caption").innerText(), /本地计算/);
+    assert.equal(
+      await page.locator(".tx-good,.proof-facts,[download]").count(),
+      0,
+    );
+    assert.equal(calls, initial);
+    await sample.locator('a[href="/#compare"]').click();
+    await page.waitForURL(origin + "/#compare");
+    for (const view of ["proof", "transactions"]) {
+      await page.goto(origin + "/?view=" + view);
+      await page.locator(".tx-review").waitFor();
+      assert.equal(await sample.count(), 0);
+    }
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+
   it("pairs claims by verified sender, clears the pairs on retry and rejects failed permissions", async () => {
     const c = await client(0, origin + "/", true, "none");
     const { page } = c;
