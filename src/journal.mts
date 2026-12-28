@@ -121,6 +121,23 @@ export function parseJournals(texts: string[]): Bundle {
 }
 
 type Reference = Pick<RecordLink, "action" | "hash"> & { block?: number };
+// Overlap independent reads, then validate each batch in input order. A
+// rejected batch cannot advance progress or start the next set of requests.
+async function* readEntries(
+  transactions: Reference[],
+  reader: Reader,
+  width: number,
+) {
+  for (let i = 0; i < transactions.length; i += width) {
+    const batch = transactions.slice(i, i + width);
+    const receipts = await Promise.all(
+      batch.map(({ hash }) => reader.receipt(hash)),
+    );
+    for (const [j, item] of batch.entries())
+      yield { item, raw: receipts[j] as RawReceipt };
+  }
+}
+
 async function checkEntries(
   address: string,
   transactions: Reference[],
@@ -134,8 +151,11 @@ async function checkEntries(
   const seats: Record<string, number> = {};
   const seen = new Set<string>();
   let account = "";
-  for (const item of transactions) {
-    const raw = (await reader.receipt(item.hash)) as RawReceipt;
+  for await (const { item, raw } of readEntries(
+    transactions,
+    reader,
+    source === "export" ? 3 : 1,
+  )) {
     const { link, sender, seat } = confirmLink(
       item.action,
       item.hash,

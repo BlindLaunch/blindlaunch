@@ -2,7 +2,9 @@
 
 BlindLaunch is a three-seat allocation prototype for the Zama track of the BNB Privacy Hackathon. A public launchpad can show how many places are taken without publishing the size of each order. The sale uses a fixed price, an encrypted per-wallet cap and private receipts.
 
-**[Verify eight live testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
+**[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
+
+The verifier runs automatically without a wallet. Choose **By wallet** to match each bid to its claim, or **Timeline** to see all eight transactions in order. One operator controlled the three test wallets. [At 1:46 in the demo](https://youtu.be/BvC96zdfZ6E?t=106), each wallet authorizes decryption of its own receipt. The public check verifies access permissions without revealing any amounts.
 
 [Compare the rounds in the web app](https://blindlaunch-zama-9b67.vercel.app/#compare). Choose **Pick A** or **Pick B** before seeing the earlier bids. The same request for 1,800 NOVA gets 1,200 in A and 1,000 in B. The white tick marks your minimum fill. Select **Check access and gas** to run the two fixed encrypted samples on BSC Testnet. The browser shows both rounds at the same block. [Verification notes](docs/verification.md) explain what the tests establish.
 

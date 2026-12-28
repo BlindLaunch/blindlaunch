@@ -1,6 +1,10 @@
 # BlindLaunch in 90 seconds
 
-**[Check the three-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=three)**. The page reads eight transactions from BSC Testnet. Open the bid and claim for any seat to compare the senders on BscScan. No wallet or signature is needed.
+**[Check the three-wallet round](https://blindlaunch-zama-9b67.vercel.app/?view=three)**. The page reads eight transactions from BSC Testnet automatically. No wallet or signature is needed.
+
+1. Under **By wallet**, open a **Bid** and **Claim** from the same row. Compare the **From** address on BscScan. The verifier matches senders to contract seats even when claims arrive out of order. **Timeline** shows deployment, bids, settlement and claims in block order.
+2. Look for **0 / 12** fields with public decryption and **0 / 24** grants to other seats. Each of the three receipts has four encrypted fields. The verifier checks both other wallets against every field.
+3. [Watch the three wallets open their receipts at 1:46](https://youtu.be/BvC96zdfZ6E?t=106). One operator ran all three wallets. The recording shows the test amounts with wallet authorization. A public claim event alone cannot establish decryption.
 
 **Would you take the last seat if you needed at least 1,100 units?**
 

@@ -12,6 +12,12 @@ export const threeWalletRound = parseJournals([
   JSON.stringify(threeReferences),
 ]);
 export type PublishedView = "proof" | "three";
+export type WalletPair = {
+  seat: number;
+  account: string;
+  bid: string;
+  claim: string;
+};
 
 export async function verifyPublishedRound(
   reader: Reader,
@@ -20,7 +26,7 @@ export async function verifyPublishedRound(
 ) {
   const three = view === "three";
   const expected = three ? 3 : 1;
-  const senders = new Set<string>();
+  const senders = new Map<string, string>();
   let fees: bigint | undefined = 0n;
   const quantity = (value: unknown): value is string =>
     typeof value === "string" && /^0x[0-9a-f]{1,64}$/i.test(value);
@@ -34,7 +40,7 @@ export async function verifyPublishedRound(
           gasUsed?: string;
           effectiveGasPrice?: string;
         };
-        senders.add(getAddress(receipt.from));
+        senders.set(hash, getAddress(receipt.from));
         const { gasUsed, effectiveGasPrice } = receipt;
         // Some nodes omit gas prices. Never substitute a saved estimate.
         if (
@@ -54,14 +60,29 @@ export async function verifyPublishedRound(
     report.guided !== !three ||
     report.participants !== expected ||
     report.claims !== expected ||
-    senders.size !== expected ||
+    new Set(senders.values()).size !== expected ||
     report.transactions.map((tx) => tx.action).join() !==
       (three
         ? "deploy,join,join,join,settle,claim,claim,claim"
         : "deploy,join,settle,claim")
   )
     throw Error("STATE");
+  let pairs: WalletPair[] | undefined;
   if (three) {
+    // Match by the seat verified from events and contract state. A wallet
+    // can claim in a different order from the one in which it bid.
+    pairs = [1, 2, 3].map((seat) => {
+      const tx = (action: "join" | "claim") =>
+        report.transactions.find(
+          (row) => row.action === action && report.seats[row.hash] === seat,
+        )?.hash;
+      const bid = tx("join");
+      const claim = tx("claim");
+      const account = bid && senders.get(bid);
+      if (!bid || !claim || !account || account !== senders.get(claim))
+        throw Error("STATE");
+      return { seat, account, bid, claim };
+    });
     // The node runs the read-only constructor at the pinned block. A revert or
     // unexpected response must not produce a successful permissions badge.
     const data = concat([
@@ -73,6 +94,7 @@ export async function verifyPublishedRound(
   }
   return {
     ...report,
+    pairs,
     accessChecked: three,
     fee: fees === undefined ? undefined : formatEther(fees),
   };

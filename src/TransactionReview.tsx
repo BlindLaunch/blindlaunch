@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowUpRight,
   Check,
   CircleCheck,
@@ -32,14 +33,18 @@ import { normalizeSale } from "./publicRound.mts";
 import { atBlock } from "./replay.mts";
 import { testnet } from "./testnet.mts";
 import { short } from "./model";
+import DemoVideo from "./DemoVideo";
 import TransactionShare from "./TransactionShare";
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
 type Translate = (en: string, zh: string) => string;
-type Result = Awaited<ReturnType<typeof verifyJournal>> & {
-  fee?: string;
-  accessChecked?: boolean;
-};
+type Result = Awaited<ReturnType<typeof verifyJournal>> &
+  Partial<
+    Pick<
+      Awaited<ReturnType<typeof verifyPublishedRound>>,
+      "fee" | "accessChecked" | "pairs"
+    >
+  >;
 
 function readLink(fragment: string): Bundle | undefined {
   if (!fragment) return;
@@ -140,6 +145,7 @@ export default function TransactionReview({
   const [sample, setSample] = useState("");
   const [busy, setBusy] = useState<"open" | "verify">();
   const [count, update] = useState(0);
+  const [timeline, setTimeline] = useState(false);
   const ref = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   // Only the two built-in rounds trigger a check on entry. Manual
@@ -363,12 +369,12 @@ export default function TransactionReview({
   const body = three
     ? result
       ? t(
-          "Three test wallets each placed an encrypted bid and claimed after settlement. Each wallet has access to its own receipt. Neither of the other two wallets has access.",
-          "三个测试钱包分别加密认购，结算后各自领取。每个钱包都有权查看自己的回执，另外两个钱包均未获得该回执的权限。",
+          "One operator used three wallets to test a sale with encrypted bids. Each wallet claimed its share and can read only its own receipt.",
+          "同一人使用三个测试钱包完成了加密认购。三个钱包均已领取各自份额，每个钱包只能查看自己的回执。",
         )
       : t(
-          "Follow three bids from deployment to settlement and claims. This page checks the public transactions and receipt permissions directly on BSC Testnet. No wallet or signature needed.",
-          "从部署、三笔加密认购到结算和三笔领取，本页直接向 BSC 测试网核对交易及回执权限。无需钱包或签名。",
+          "BlindLaunch allocates tokens using encrypted bids. Check three test wallets’ bids, claims and receipt permissions directly on BSC Testnet. No wallet or signature needed.",
+          "BlindLaunch 用加密的认购额分配代币。这里直接从 BSC 测试网核对三个测试钱包的认购、领取和回执权限。无需钱包或签名。",
         )
     : featured
       ? result
@@ -411,6 +417,22 @@ export default function TransactionReview({
         </div>
         <h1 aria-live="polite">{headline}</h1>
         <p>{body}</p>
+        {result?.pairs && (
+          <a className="tx-jump" href="#round-transactions">
+            {t("See the bids and claims", "查看认购与领取记录")} <ArrowDown />
+          </a>
+        )}
+        {three && (
+          <div className="receipt-film">
+            <DemoVideo receipts t={t} />
+            <small>
+              {t(
+                "The video shows the test amounts. Public checks verify permissions without decrypting them.",
+                "视频展示授权解密后的测试金额。网页只核对链上权限，不解密金额。",
+              )}
+            </small>
+          </div>
+        )}
         <div className="tx-contract">
           <span>{t("Round contract", "轮次合约")}</span>
           <a
@@ -569,8 +591,8 @@ export default function TransactionReview({
           <small>
             {three
               ? t(
-                  "For each wallet, the contract checks cover the bid, allocation, refund and credit balance. The sale contract can use all 12 encrypted fields. This check cannot show the amounts or prove a wallet decrypted them.",
-                  "每份回执含认购额、分配、退款和积分余额。合约可使用这 12 个密文字段。公开核验不显示金额，也无法证明钱包已解密回执。",
+                  "The sale contract can use four encrypted fields per wallet. These cover the bid, allocation, refund and balance. A claim alone cannot prove decryption.",
+                  "合约可使用每个钱包的四项密文数据，包括认购额、分配、退款和余额。领取记录无法证明钱包已解密回执。",
                 )
               : featured
                 ? t(
@@ -584,7 +606,11 @@ export default function TransactionReview({
           </small>
         </div>
       </section>
-      <section className="panel tx-ledger">
+      <section
+        className="panel tx-ledger"
+        id="round-transactions"
+        tabIndex={-1}
+      >
         <div className="between">
           <h2>
             {t("Transactions", "交易记录")} · {rows.length}
@@ -605,27 +631,116 @@ export default function TransactionReview({
             <ArrowUpRight />
           </a>
         )}
-        <ol>
-          {rows.map(({ action, hash, block }, i) => (
-            <li key={hash}>
-              <a
-                href={testnet.explorer + "tx/" + hash}
-                title={hash}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <i>{verified ? <Check /> : String(i + 1).padStart(2, "0")}</i>
-                <span>
-                  {label(action, result?.seats[hash])}
-                  <small>#{block}</small>
-                </span>
-                <code>{short(hash)}</code>
-                <ArrowUpRight />
-              </a>
-            </li>
-          ))}
-        </ol>
-        {featured && (
+        {result?.pairs && (
+          <div
+            className="tx-switch"
+            role="group"
+            aria-label={t("Group transactions", "交易显示方式")}
+          >
+            <button
+              type="button"
+              aria-pressed={!timeline}
+              onClick={() => setTimeline(false)}
+            >
+              {t("By wallet", "按钱包")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={timeline}
+              onClick={() => setTimeline(true)}
+            >
+              {t("Timeline", "按时间")}
+            </button>
+          </div>
+        )}
+        {result?.pairs && !timeline ? (
+          <div className="wallet-pairs">
+            <p>
+              {t(
+                "Open a bid and its claim on BscScan. The sender should match in both transactions.",
+                "在 BscScan 打开同一行的认购和领取，核对两笔交易的发送地址是否一致。",
+              )}
+            </p>
+            {result.pairs.map(({ seat, account, bid, claim }) => (
+              <div key={account} className="wallet-pair">
+                <div className="between">
+                  <strong>
+                    {t("Wallet ", "钱包 ")}
+                    {seat}
+                  </strong>
+                  <a
+                    href={testnet.explorer + "address/" + account}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={account}
+                  >
+                    <code>{short(account)}</code>
+                    <ArrowUpRight />
+                  </a>
+                </div>
+                <div className="pair-links">
+                  {(
+                    [
+                      ["join", bid],
+                      ["claim", claim],
+                    ] as const
+                  ).map(([action, hash]) => (
+                    <a
+                      key={hash}
+                      href={testnet.explorer + "tx/" + hash}
+                      title={hash}
+                      aria-label={label(action, seat) + " · " + short(hash)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {actions[action]} <code>{short(hash)}</code>
+                      <ArrowUpRight />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="pair-common">
+              {rows
+                .filter(
+                  ({ action }) => action === "deploy" || action === "settle",
+                )
+                .map(({ action, hash }) => (
+                  <a
+                    key={hash}
+                    title={hash}
+                    href={testnet.explorer + "tx/" + hash}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {actions[action]} <ArrowUpRight />
+                  </a>
+                ))}
+            </div>
+          </div>
+        ) : (
+          <ol>
+            {rows.map(({ action, hash, block }, i) => (
+              <li key={hash}>
+                <a
+                  href={testnet.explorer + "tx/" + hash}
+                  title={hash}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <i>{verified ? <Check /> : String(i + 1).padStart(2, "0")}</i>
+                  <span>
+                    {label(action, result?.seats[hash])}
+                    <small>#{block}</small>
+                  </span>
+                  <code>{short(hash)}</code>
+                  <ArrowUpRight />
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
+        {featured && (!result?.pairs || timeline) && (
           <small>
             {t(
               "Open any transaction to inspect it on BscScan.",

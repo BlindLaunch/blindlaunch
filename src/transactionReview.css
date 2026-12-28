@@ -125,6 +125,124 @@
   color: #ffb3a6;
   margin-top: 15px;
 }
+.receipt-film {
+  margin-top: 13px;
+  padding: 5px 14px 12px;
+  border-radius: 12px;
+  background: #09141988;
+  border: 1px solid #29433f;
+}
+.receipt-film .demo-video {
+  display: flex;
+  justify-content: flex-start;
+  color: var(--mint);
+}
+.receipt-film .demo-video:hover {
+  color: white;
+}
+.receipt-film .demo-video span {
+  margin-left: auto;
+}
+.tx-summary .receipt-film small {
+  margin: 0;
+}
+.tx-switch,
+.pair-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tx-switch {
+  border-bottom: 1px solid var(--line);
+  margin-top: 12px;
+}
+.tx-jump {
+  display: none;
+}
+.tx-ledger {
+  scroll-margin-top: 12px;
+}
+.tx-switch button {
+  min-height: 42px;
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.tx-switch button[aria-pressed="true"] {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.wallet-pairs {
+  font-size: 13px;
+  container-type: inline-size;
+}
+.wallet-pairs p {
+  color: #bac9d7;
+  line-height: 1.6;
+  margin: 14px 0 0;
+}
+.wallet-pair {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.wallet-pair strong {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.wallet-pair .between a {
+  min-height: 35px;
+  color: #bbcedf;
+}
+.wallet-pairs a {
+  gap: 5px;
+  font-weight: 650;
+}
+.wallet-pairs a:hover {
+  color: var(--mint);
+}
+.pair-links a {
+  min-height: 42px;
+  border: 1px solid #2d3c49;
+  border-radius: 9px;
+  background: #151f29;
+  justify-content: space-between;
+  padding: 0 10px;
+}
+.pair-links a:hover {
+  border-color: #449981;
+}
+.pair-links code {
+  margin-left: auto;
+  color: #bcd2dc;
+}
+.wallet-pairs svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mint);
+}
+.pair-common {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.pair-common a {
+  min-height: 38px;
+}
+@container (max-width: 355px) {
+  .pair-links a {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+  .pair-links code {
+    grid-row: 2;
+    grid-column: span 2;
+    margin-left: 0;
+  }
+}
 .tx-contract {
   padding: 16px 0;
   margin-top: 20px;
@@ -312,6 +430,17 @@
   max-width: 320px;
 }
 @media (max-width: 850px) {
+  .tx-jump {
+    display: inline-flex;
+    color: var(--mint);
+    font-size: 13px;
+    font-weight: 650;
+    min-height: 42px;
+    margin-top: 5px;
+  }
+  .tx-jump + .receipt-film {
+    margin-top: 3px;
+  }
   .tx-layout {
     grid-template-columns: 1fr;
     gap: 14px;

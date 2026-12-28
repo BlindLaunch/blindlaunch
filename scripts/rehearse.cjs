@@ -1532,6 +1532,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const proof = page.locator(".proof-link");
     await proof.waitFor();
     assert.equal(await proof.getAttribute("href"), "?view=three");
+    assert.equal(
+      await page.locator(".demo-video").getAttribute("href"),
+      "https://youtu.be/BvC96zdfZ6E",
+    );
     await page.getByRole("button", { name: "Testnet", exact: true }).click();
     assert.equal(await proof.getAttribute("href"), "?view=three");
     const published = require("../fixtures/bsc97-150929935.json");
@@ -1547,6 +1551,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const three = require("../fixtures/bsc97-150948513.json");
     await page.goto(origin + "/?view=three#untrusted");
     await page.locator(".tx-problem").waitFor();
+    assert.equal(await page.locator(".wallet-pairs,.tx-switch").count(), 0);
     assert.deepEqual(calls.splice(0), ["eth_chainId", "eth_chainId"]);
     assert.equal(
       await page.locator(".tx-contract code").innerText(),
@@ -1597,6 +1602,121 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.requests + c.writes + c.decryptions, 0);
   });
 
+  it("pairs claims by verified sender, clears the pairs on retry and rejects failed permissions", async () => {
+    const c = await client(0, origin + "/", true, "none");
+    const { page } = c;
+    const {
+      address,
+      transactions,
+    } = require("../fixtures/bsc97-150948513.json");
+    const sale = require("../artifacts/contracts/BlindLaunch.sol/BlindLaunch.json");
+    const probe = require("../artifacts/contracts/test/ReceiptAccessProbe.sol/ReceiptAccessProbe.json");
+    const abi = new ethers.Interface(sale.abi);
+    const accounts = users.slice(0, 3).map((u) => u.address);
+    // A synthetic chain view. Wallets claim in the order 3, 1, 2.
+    const senders = [0, 0, 1, 2, 0, 2, 0, 1];
+    function receipt(hash) {
+      const i = transactions.findIndex((tx) => tx.hash === hash);
+      const { action, block } = transactions[i];
+      const from = accounts[senders[i]];
+      const event = { join: "Joined", settle: "Settled", claim: "Claimed" }[
+        action
+      ];
+      const args =
+        action === "join"
+          ? [from, senders[i]]
+          : action === "claim"
+            ? [from]
+            : [];
+      return {
+        from,
+        status: "0x1",
+        transactionHash: hash,
+        blockNumber: ethers.toQuantity(block),
+        to: event ? address : null,
+        contractAddress: event ? null : address,
+        logs: event
+          ? [{ address, ...abi.encodeEventLog(abi.getEvent(event), args) }]
+          : [],
+      };
+    }
+    let access = true;
+    let reads = 0;
+    await page.route("https://*.bnbchain.org/**", async (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      let result;
+      if (method === "eth_chainId") result = "0x61";
+      else if (method === "eth_getBlockByNumber")
+        result = {
+          number: ethers.toQuantity(151000000),
+          hash: ethers.id("test"),
+        };
+      else if (method === "eth_getCode") result = sale.deployedBytecode;
+      else if (method === "eth_getTransactionReceipt") {
+        reads++;
+        result = receipt(params[0]);
+      } else if (method === "eth_call" && !params[0].to) {
+        result = access ? probe.deployedBytecode : "0x";
+      } else if (method === "eth_call") {
+        const { name, args } = abi.parseTransaction(params[0]);
+        const values = {
+          count: [3],
+          deadline: [1],
+          settled: [true],
+          seats: name === "seats" ? [accounts[Number(args[0])]] : [],
+          tickets: [true, true, ...Array(4).fill(ethers.id("encrypted"))],
+        };
+        result = abi.encodeFunctionResult(name, values[name]);
+      } else throw Error(method);
+      await route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+    });
+    await page.goto(origin + "/?view=three");
+    const pairs = page.locator(".wallet-pair");
+    await page.locator(".wallet-pair,.tx-problem").first().waitFor();
+    assert.equal(
+      await page.locator(".tx-problem").count(),
+      0,
+      "Unexpected check failure after " +
+        reads +
+        " receipts: " +
+        (await page.locator(".tx-summary").innerText()),
+    );
+    assert.equal(reads, 8);
+    assert.equal(await pairs.count(), 3);
+    for (const [seat, claimIndex] of [6, 7, 5].entries()) {
+      const hrefs = await pairs
+        .nth(seat)
+        .locator("a")
+        .evaluateAll((items) =>
+          items.map((link) => link.href.split("/").pop()),
+        );
+      assert.deepEqual(hrefs, [
+        accounts[seat],
+        transactions[seat + 1].hash,
+        transactions[claimIndex].hash,
+      ]);
+    }
+    assert.equal(
+      await page.locator(".demo-video").getAttribute("href"),
+      "https://youtu.be/BvC96zdfZ6E?t=106",
+    );
+    await page.getByRole("button", { name: "Timeline" }).click();
+    assert.equal(await page.locator(".tx-ledger li").count(), 8);
+    await page.getByRole("button", { name: "By wallet" }).click();
+    await page.locator(".lang").click();
+    assert.equal(await pairs.count(), 3);
+    assert.equal(reads, 8);
+    access = false;
+    await page.locator(".tx-actions .primary").click();
+    await page.locator(".tx-problem").waitFor();
+    assert.equal(
+      await page
+        .locator(".tx-switch,.wallet-pairs,.tx-good,[download]")
+        .count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
   it("guided round reconciles four confirmed references and a private receipt", async () => {
     const c = await client(0);
     await deploy(c, true);

@@ -33,6 +33,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/space-grotesk";
 import "./style.css";
 import Orbit from "./Orbit";
+import DemoVideo from "./DemoVideo";
 import Verifier from "./Verifier";
 import Comparison from "./Comparison";
 import Trace from "./Trace.tsx";
@@ -465,17 +466,20 @@ function App({
             </button>
           </div>
           {!lab && !s.addr && !s.saved && !s.wallet && (
-            <a
-              className="proof-link"
-              href={threeQuery}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <BadgeCheck />
-              {t("Verify 3 test wallets", "核验三钱包实测")}
-              <span>{t("No wallet", "无需钱包")}</span>
-              <ArrowUpRight />
-            </a>
+            <div className="proof-tools">
+              <a
+                className="proof-link"
+                href={threeQuery}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BadgeCheck />
+                {t("Verify 8 testnet transactions", "核验 8 笔测试网交易")}
+                <span>{t("No wallet needed", "无需钱包")}</span>
+                <ArrowUpRight />
+              </a>
+              <DemoVideo t={t} />
+            </div>
           )}
           <details
             ref={checks}
@@ -645,8 +649,8 @@ function App({
                               "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "Bid amounts stay hidden from other buyers. Pick a quantity to see how many NOVA you get and how many credits come back.",
-                              "参与者看不到彼此的认购金额。选个数量，看看能分到多少 NOVA、退回多少积分。",
+                              "BlindLaunch uses Zama FHE to allocate tokens without revealing earlier bids. Try the last seat to see your share and refund.",
+                              "BlindLaunch 用 Zama FHE 分配代币，后来的人看不到之前的认购额。试试最后一席，看看能分到多少、退回多少。",
                             )}
                     </p>
                   )}
