@@ -6,7 +6,7 @@ A community wants to reserve a fixed number of tokens for early contributors. If
 
 **Start with the [completed sale](https://blindlaunch-zama-9b67.vercel.app/?view=three)** to check the contract and all eight transactions on BSC Testnet. The verified breakdown shows one deployment, three sealed orders, one settlement and three claims. Select **Access** and switch between wallets A, B and C. Only the matching receipt has a grant for each wallet. This check needs no wallet or signature.
 
-[Try Studio](https://blindlaunch-zama-9b67.vercel.app/?view=studio) to design a sale for 2–8 wallets. Change the price from 2 to 3 tUSD. The allocations stay fixed while issuer proceeds and buyer refunds update. Select **Check contracts without a wallet** for two BSC Testnet simulations with fixed public examples. [See what they verify](studio.md). The completed sale below is the original three-wallet version.
+[Try Studio](https://blindlaunch-zama-9b67.vercel.app/?view=studio) to design a sale for 2–8 wallets. Change the price from 2 to 3 tUSD. The allocations stay fixed while issuer proceeds and buyer refunds update. Select **Check contracts without a wallet** to simulate the full eight-buyer sale on BSC Testnet and check 33 encrypted transfer events across 13 steps. A separate two-buyer example checks access rights. Both use fixed inputs. [See what they verify](studio.md). The completed sale below is the original three-wallet version.
 
 ## 1. See what a public order book reveals
 

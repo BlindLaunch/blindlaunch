@@ -213,19 +213,29 @@ export default function Studio({
   const [receipt, setReceipt] = useState<Receipt>();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState("");
+  const [eight, setEight] = useState<{ block: number; used: number } | null>();
   const [block, setBlock] = useState(0);
   const [failed, setFailed] = useState(false);
   function probe() {
     if (locked) return;
     setBlock(0);
+    setEight(undefined);
     setFailed(false);
     void run(t("Simulating on testnet…", "测试网只读模拟中…"), async (s) => {
       try {
-        const { checkStudio } = await import("./studioCheck.mts");
-        const number = await checkStudio(s);
-        if (!s.aborted) setBlock(number);
+        const [batch, access] = await Promise.allSettled([
+          import("./studioEight.mts").then((m) => m.runEight(s)),
+          import("./studioCheck.mts").then((m) => m.checkStudio(s)),
+        ]);
+        if (s.aborted) return;
+        setEight(batch.status === "fulfilled" ? batch.value : null);
+        if (access.status === "fulfilled") setBlock(access.value);
+        else setFailed(true);
       } catch {
-        if (!s.aborted) setFailed(true);
+        if (!s.aborted) {
+          setFailed(true);
+          setEight(null);
+        }
       }
     });
   }
@@ -743,10 +753,41 @@ export default function Studio({
                 </button>
                 <p>
                   {t(
-                    "Runs two read-only BSC checks with fixed examples. No gas or signature. Your form stays local.",
-                    "在 BSC 测试网只读运行两个固定样例。无需钱包或手续费，不会上传表单内容。",
+                    "Simulate eight orders and check receipt access on BSC Testnet. Fixed samples only. No wallet or gas.",
+                    "在 BSC 测试网模拟八笔认购并核验权限。只使用固定样例，免签名、免手续费。",
                   )}
                 </p>
+                {eight && (
+                  <div className="st-eight" role="status">
+                    <a
+                      href={scan + "block/" + eight.block}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Check />
+                      {t("8-wallet simulation", "八钱包只读模拟")} · 13/13{" "}
+                      <ArrowUpRight />
+                    </a>
+                    <p>
+                      {t(
+                        "1 deployment, 8 deposits, 4 batches. All 33 encrypted transfer events matched.",
+                        "1 次部署、8 笔付款、4 批结算，33 条加密转账事件均匹配。",
+                      )}
+                    </p>
+                    <small>
+                      #{eight.block} · {fmt(eight.used)} gas ·{" "}
+                      {t("No broadcast or decryption", "未广播、未解密")}
+                    </small>
+                  </div>
+                )}
+                {eight === null && (
+                  <p role="alert">
+                    {t(
+                      "Eight-wallet simulation unavailable. Retry to check all 13 steps.",
+                      "八钱包模拟未能核实，请重试以检查完整 13 步。",
+                    )}
+                  </p>
+                )}
                 {block > 0 && (
                   <div role="status">
                     <a
@@ -755,13 +796,17 @@ export default function Studio({
                       rel="noreferrer"
                     >
                       <Check />
-                      {t("Simulation passed", "模拟通过")} · #{block}
+                      {t(
+                        "Simulation passed · 2-wallet access",
+                        "双钱包权限模拟通过",
+                      )}{" "}
+                      · #{block}
                       <ArrowUpRight />
                     </a>
                     <p>
                       {t(
-                        "Checked an eight-seat deployment, then payment, delivery and receipt permissions for two sample buyers. No live sale was created or amounts decrypted.",
-                        "已模拟八席部署，并在另一轮验证两笔加密付款、结算和回执权限。未创建持久活动，未解密金额。",
+                        "Checked an independent two-wallet round. Each buyer had access to their own receipt and encrypted balances. Neither could read the other’s fields.",
+                        "另一轮使用两个样例钱包，分别检查回执和余额权限。双方均获本人授权，未获对方授权。",
                       )}
                     </p>
                   </div>
@@ -769,8 +814,8 @@ export default function Studio({
                 {failed && (
                   <p role="alert">
                     {t(
-                      "The testnet checks could not be confirmed. Retry or use the local preview.",
-                      "测试网核验未通过，请重试或先使用本地试算。",
+                      "Receipt permissions could not be confirmed. Retry the check.",
+                      "双钱包回执权限未能核实，请重试。",
                     )}
                   </p>
                 )}

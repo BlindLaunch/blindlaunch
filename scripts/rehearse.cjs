@@ -427,6 +427,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     const calls = [];
     await p.route("https://*.bnbchain.org/**", async (route) => {
       const { method, id, params } = route.request().postDataJSON();
+      if (method === "eth_simulateV1") {
+        assert.equal(params[0].blockStateCalls[0].calls.length, 13);
+        return route.fulfill({ json: { id, jsonrpc: "2.0", result: [] } });
+      }
       assert.ok(
         ["eth_chainId", "eth_call", "eth_getBlockByNumber"].includes(method),
       );
@@ -453,6 +457,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await button.click();
     await p.getByText(/Simulation passed/).waitFor();
     assert.deepEqual(calls, ["deploy", "payout"]);
+    await p.getByText(/Eight-wallet simulation unavailable/).waitFor();
     fail = true;
     await button.click();
     await p.getByText(/could not be confirmed/).waitFor();

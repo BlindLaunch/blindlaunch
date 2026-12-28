@@ -7,6 +7,17 @@
   border-top: 1px solid #25323c;
   padding-top: 16px;
 }
+.st-probe [role="status"] {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.st-probe [role="status"] a {
+  font: 600 13px var(--number);
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: start;
+  margin-bottom: 5px;
+}
 .studio .st-probe p {
   font-size: 13px;
 }
