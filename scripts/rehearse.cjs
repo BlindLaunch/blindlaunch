@@ -1351,6 +1351,39 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
   });
 
+  it("compares a live local draft with the public view on small screens without a wallet", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 320, height: 650 });
+    const amount = page.locator("#amount");
+    const view = page.locator(".public-card b");
+    const switcher = page.locator(".switch-preview");
+    await amount.fill("1973");
+    assert.equal(await page.locator(".own-card b").innerText(), "1,973");
+    assert.equal(await view.locator("span").first().innerText(), "•••••");
+    assert.ok(!(await view.innerText()).includes("1,973"));
+    await switcher.click();
+    assert.equal(await view.innerText(), "1,973");
+    assert.equal(
+      await page.locator(".order-range output").innerText(),
+      "1,200 NOVA",
+    );
+    await page.locator(".lang").click();
+    assert.match(await switcher.innerText(), /返回私密认购/);
+    await switcher.click();
+    await amount.fill("");
+    assert.equal(await view.innerText(), "—");
+    assert.ok(await page.locator("#order-cost [role=alert]").isVisible());
+    await amount.fill("1800");
+    await page.locator(".instant").click();
+    await page.locator(".reconciled").waitFor();
+    assert.equal(
+      await page.locator(".order-visibility,.switch-preview").count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
+
   it("illustrates public demand only before a local order, using the current inputs", async () => {
     const c = await client(0, origin + "/", true, "okx");
     const { page } = c;
@@ -1500,7 +1533,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".lang").click();
     await page
       .locator(".bid-headline")
-      .filter({ hasText: "社区代币认购" })
+      .filter({ hasText: "代币认购，数量保密" })
       .waitFor();
     assert.equal(await page.locator(".check-menu button:visible").count(), 0);
     await page.locator(".check-menu summary").click();
@@ -1962,6 +1995,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(reads, 8);
     assert.equal(await pairs.count(), 3);
+    assert.deepEqual(
+      await page.locator(".sale-steps strong").allTextContents(),
+      ["1", "3", "1", "3"],
+    );
     await page.locator(".sale-source summary").click();
     assert.equal(
       await page.locator(".sale-runtime code").innerText(),
@@ -2025,7 +2062,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(
       await page
         .locator(
-          ".tx-switch,.wallet-pairs,.grant-view,.tx-good,.sale-runtime,[download]",
+          ".tx-switch,.wallet-pairs,.grant-view,.tx-good,.sale-runtime,.sale-steps,[download]",
         )
         .count(),
       0,

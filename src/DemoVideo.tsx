@@ -107,6 +107,9 @@ export default function DemoVideo({
   return (
     <a
       className="demo-video"
+      aria-label={
+        receipts ? undefined : t("Watch demo · 3:00", "观看演示 · 3:00")
+      }
       href={receipts ? film + "?t=" + chapters[0] : film}
       target="_blank"
       rel="noreferrer"

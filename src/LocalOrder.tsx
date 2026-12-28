@@ -20,6 +20,7 @@ type OrderProps = {
   edit: (next: string) => void;
   valid: boolean;
   projected?: number;
+  togglePublic: () => void;
   submit: () => void;
   t: Translate;
 };
@@ -29,6 +30,7 @@ export function LocalOrder({
   edit,
   valid,
   projected,
+  togglePublic,
   submit,
   t,
 }: OrderProps) {
@@ -133,7 +135,7 @@ export function LocalOrder({
         )}
       </div>
       {range && (
-        <details className="order-range">
+        <details className="order-range" id="allocation-preview">
           <summary>
             <span>
               {locked
@@ -162,6 +164,19 @@ export function LocalOrder({
                 )}
           </p>
         </details>
+      )}
+      {range && (
+        <button
+          type="button"
+          className="switch-preview"
+          aria-pressed={!locked}
+          aria-controls="allocation-preview demo-book"
+          onClick={togglePublic}
+        >
+          {locked
+            ? t("What if orders were public?", "如果订单公开呢？")
+            : t("Return to sealed orders", "返回私密认购")}
+        </button>
       )}
     </div>
   );

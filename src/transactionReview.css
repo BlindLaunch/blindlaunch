@@ -324,6 +324,64 @@
     margin-left: 3px;
   }
 }
+.sale-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  gap: 12px;
+  align-items: stretch;
+  padding: 14px 0;
+  margin: 16px 0 0;
+  border-block: 1px solid #293840;
+  text-align: left;
+}
+.sale-steps li {
+  display: grid;
+  gap: 4px;
+  color: #bacad5;
+  font-size: 13px;
+  line-height: 1.3;
+  align-content: start;
+}
+.sale-steps li + li {
+  padding-left: 12px;
+  border-left: 1px solid #293840;
+}
+.sale-steps li strong {
+  font-size: 21px;
+  color: var(--mint);
+  line-height: 1;
+}
+@media (max-width: 1100px) {
+  .sale-steps {
+    gap: 7px;
+  }
+  .sale-steps li {
+    font-size: 12px;
+  }
+  .sale-steps li + li {
+    padding-left: 7px;
+  }
+}
+@media (max-width: 490px) {
+  .sale-steps {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 4px;
+  }
+  .sale-steps li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .sale-steps li:nth-child(odd) {
+    border: 0;
+    padding-left: 0;
+  }
+  .sale-steps li strong {
+    font-size: 17px;
+  }
+}
+
 .wallet-pairs {
   font-size: 13px;
   container-type: inline-size;

@@ -120,8 +120,8 @@ export default function Comparison({
           <h1 tabIndex={-1} ref={heading} aria-live="polite">
             {!revealed ? (
               t(
-                `Allocation target of ${fmt(target)} NOVA`,
-                `认购目标为至少 ${fmt(target)} 份 NOVA`,
+                `Which sale gets you at least ${fmt(target)} NOVA?`,
+                `哪一轮能让你分到至少 ${fmt(target)} 份 NOVA？`,
               )
             ) : chosen && selected !== null ? (
               <>
@@ -139,8 +139,8 @@ export default function Comparison({
             {revealed
               ? insight
               : t(
-                  "You’re the last buyer in a fixed-price sale. You request 1,800 NOVA. Both rounds offer 3,000 against orders for 4,800. Pick a round before seeing the other orders.",
-                  "你是最后一位认购者，申请 1,800 份 NOVA。两轮均按固定价格发行 3,000 份，认购总量均为 4,800 份。在其他订单保密时选择一轮，或直接对比分配结果。",
+                  "You request 1,800 NOVA. Each sale has 3,000 available and 4,800 requested. Pick A or B, then see what public orders tell the last buyer.",
+                  "你在两轮都认购 1,800 份。每轮供应 3,000 份，合计认购量都是 4,800 份。先选 A 或 B，再看订单公开后，最后一位买家能提前知道什么。",
                 )}
           </p>
           <div

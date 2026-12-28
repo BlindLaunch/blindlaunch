@@ -33,6 +33,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/space-grotesk";
 import "./style.css";
 import Orbit from "./Orbit";
+import OrderVisibility from "./OrderVisibility";
 import DemoVideo from "./DemoVideo";
 import Verifier from "./Verifier";
 import Comparison from "./Comparison";
@@ -69,6 +70,7 @@ import "./demo.css";
 import "./onboarding.css";
 import { BidReplay, DemoBalance, LocalOrder } from "./LocalOrder";
 import "./localOrder.css";
+import "./saleIntro.css";
 
 const ReadOnly = React.lazy(() => import("./ReadOnly"));
 function Root() {
@@ -404,29 +406,78 @@ function App({
   return (
     <>
       <header>
-        <div className="frame bar">
+        <div className="frame bar launch-bar">
           <div className="brand">
             <img src="/mark.svg" alt="" />
             BlindLaunch
           </div>
-          <nav>
-            <button
-              className="active"
-              disabled={!!s.busy}
-              onClick={() => {
-                if (lab) choose("simulation");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
+          <div className="subbar">
+            <div
+              className="modes"
+              role="group"
+              aria-label={t("Launchpad views", "发行台页面")}
             >
-              {t("Launchpad", "发行台")}
-            </button>
-            <button onClick={() => setHelp(true)}>
-              {t("How it works", "分配规则")}
-            </button>
-          </nav>
+              <button
+                disabled={!!s.busy}
+                className={!s.live && !lab ? "selected" : ""}
+                aria-pressed={page === "simulation"}
+                onClick={() => goTop("simulation")}
+              >
+                <OrbitIcon />
+                <span>{t("Try a bid", "模拟认购")}</span>
+                <span className="compact-mode">
+                  {t("Try a bid", "模拟认购")}
+                </span>
+              </button>
+              <button
+                className={compare ? "selected" : ""}
+                disabled={!!s.busy}
+                aria-pressed={page === "compare"}
+                onClick={() => goTop("compare")}
+              >
+                <Columns2 />
+                <span>{t("Why privacy?", "为什么保密")}</span>
+                <span className="compact-mode">{t("Compare", "隐私对照")}</span>
+              </button>
+              <button
+                disabled={!!s.busy}
+                className={s.live ? "selected" : ""}
+                aria-pressed={page === "testnet"}
+                onClick={() => goTop("testnet")}
+              >
+                <Boxes />
+                {t("Testnet", "测试网")}
+              </button>
+            </div>
+          </div>
+          {!lab && !s.addr && !s.saved && !s.wallet && (
+            <div className="proof-tools">
+              <a
+                className="proof-link"
+                title={t(
+                  "Verify 8 BSC Testnet transactions without a wallet",
+                  "无需钱包，核验 8 笔测试网交易",
+                )}
+                aria-label={t(
+                  "Verify 8 testnet transactions",
+                  "核验 8 笔测试网交易",
+                )}
+                href={threeQuery}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BadgeCheck />
+                <b>{t("Verify 8 transactions", "核验 8 笔交易")}</b>
+                <b className="proof-short">{t("Verify", "链上核验")}</b>
+                <ArrowUpRight />
+              </a>
+              <DemoVideo t={t} />
+            </div>
+          )}
           <div className="tools">
             <button
               className="compact-help"
+              title={t("How it works", "查看分配规则")}
               aria-label={t("How it works", "查看规则")}
               onClick={() => setHelp(true)}
             >
@@ -467,60 +518,11 @@ function App({
           </div>
         </div>
       </header>
-      <main className={!lab && !s.live ? "frame demo-page" : "frame"}>
-        <div className="subbar">
-          <div
-            className="modes"
-            role="group"
-            aria-label={t("Launchpad views", "发行台页面")}
-          >
-            <button
-              disabled={!!s.busy}
-              className={!s.live && !lab ? "selected" : ""}
-              aria-pressed={page === "simulation"}
-              onClick={() => choose("simulation")}
-            >
-              <OrbitIcon />
-              <span>{t("Try a bid", "模拟认购")}</span>
-              <span className="compact-mode">{t("Try a bid", "模拟认购")}</span>
-            </button>
-            <button
-              className={compare ? "selected" : ""}
-              disabled={!!s.busy}
-              aria-pressed={page === "compare"}
-              onClick={() => choose("compare")}
-            >
-              <Columns2 />
-              <span>{t("Why privacy?", "为什么保密")}</span>
-              <span className="compact-mode">{t("Compare", "隐私对照")}</span>
-            </button>
-            <button
-              disabled={!!s.busy}
-              className={s.live ? "selected" : ""}
-              aria-pressed={page === "testnet"}
-              onClick={() => choose("testnet")}
-            >
-              <Boxes />
-              {t("Testnet", "测试网")}
-            </button>
-          </div>
-          {!lab && !s.addr && !s.saved && !s.wallet && (
-            <div className="proof-tools">
-              <a
-                className="proof-link"
-                href={threeQuery}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BadgeCheck />
-                {t("Verify a testnet sale", "核验测试网轮次")}
-                <span>{t("No wallet needed", "无需钱包")}</span>
-                <ArrowUpRight />
-              </a>
-              <DemoVideo t={t} />
-            </div>
-          )}
-        </div>
+      <main
+        className={
+          !lab && !s.live ? "frame demo-page launch-main" : "frame launch-main"
+        }
+      >
         <Verifier
           t={t}
           visible={verify}
@@ -588,17 +590,21 @@ function App({
                     ? "hero round-live"
                     : canExplain
                       ? "hero receipt-hero"
-                      : "hero"
+                      : beforeBid
+                        ? "hero sale-intro"
+                        : "hero"
                 }
                 tabIndex={canExplain ? -1 : undefined}
                 aria-labelledby={canExplain ? "local-receipt-title" : undefined}
               >
-                {!canExplain && <Orbit />}
+                {!canExplain && !beforeBid && <Orbit />}
                 <div className="description">
                   <div className="kicker">
                     <span className="dot" />
                     {!s.live
-                      ? "NOVA"
+                      ? beforeBid
+                        ? t("NO WALLET NEEDED", "无需钱包")
+                        : "NOVA"
                       : s.stale
                         ? t("UPDATE NEEDED", "待刷新")
                         : s.settled
@@ -638,8 +644,14 @@ function App({
                         </>
                       ) : (
                         <>
-                          {t("Fixed price, ", "社区代币认购，")}
-                          <span>{t("private orders", "数量保密")}</span>
+                          {showExample
+                            ? t("What if orders ", "如果认购数量")
+                            : t("Token sales, ", "代币认购，")}
+                          <span>
+                            {showExample
+                              ? t("were public?", "公开呢？")
+                              : t("private orders", "数量保密")}
+                          </span>
                         </>
                       )}
                     </h1>
@@ -657,8 +669,12 @@ function App({
                               "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "Your community has set aside 3,000 NOVA. Choose how many to request. Zama FHE keeps order sizes private through settlement.",
-                              "社区为贡献者预留了 3,000 份 NOVA。填入认购量，合约用 Zama FHE 分配，结算时也无需公开个人订单。",
+                              showExample
+                                ? "In a public sale, the last buyer can see earlier orders and predict their share before placing an order."
+                                : "Two buyers have placed private orders. Take the last spot in this community sale to see your share and refund.",
+                              showExample
+                                ? "公开认购时，最后入场的人能看到前两笔订单，在下单前就能算出自己能分多少。"
+                                : "社区向三人分配 3,000 份 NOVA，前两笔认购量保密。填入你的数量，试算能分到多少、退回多少积分。",
                             )}
                     </p>
                   )}
@@ -683,6 +699,13 @@ function App({
                     </div>
                   </div>
                 </div>
+                {beforeBid && (
+                  <OrderVisibility
+                    amount={s.valid ? s.amount : undefined}
+                    open={showExample}
+                    t={t}
+                  />
+                )}
                 {canExplain && <BidReplay bids={s.sample} t={t} />}
               </section>
               {s.live && s.addr && <RoundControls key={s.addr} s={s} t={t} />}
@@ -705,7 +728,7 @@ function App({
                               : s.live && s.closed
                                 ? t("Settlement", "本轮结算")
                                 : !s.live && preview
-                                  ? t("How many NOVA?", "你想认购多少份？")
+                                  ? t("Your NOVA order", "你想认购多少份？")
                                   : t("My bid", "我的认购")}
                     </h2>
                     {beforeBid && <DemoBalance t={t} />}
@@ -742,6 +765,7 @@ function App({
                       edit={s.setInput}
                       valid={s.valid}
                       projected={projected?.allocation}
+                      togglePublic={() => setPublicExample(!showExample)}
                       submit={openLocalReceipt}
                       t={t}
                     />
@@ -879,7 +903,7 @@ function App({
                           onClick={openLocalReceipt}
                         >
                           <Zap />
-                          {t("See my allocation", "模拟认购，看结果")}
+                          {t("See my allocation", "查看分配和退款")}
                         </button>
                       )}
                       {canExplain && (
@@ -995,13 +1019,15 @@ function App({
                           "请使用测试钱包 · 无真实资产发行",
                         )
                       : t(
-                          "Local simulation · no encryption or transactions",
-                          "本地模拟 · 不执行加密或链上交易",
+                          "Local simulation · no wallet, encryption or transactions",
+                          "免费模拟 · 无需钱包，不执行加密或链上交易",
                         )}
                   </div>
                 </section>
                 <section
-                  className="panel book"
+                  className={
+                    beforeBid ? "panel book preview-book" : "panel book"
+                  }
                   tabIndex={-1}
                   id={s.live ? undefined : "demo-book"}
                   aria-labelledby="book-heading"
@@ -1101,7 +1127,9 @@ function App({
                                     ? short(player)
                                     : demoNames[i]
                                   : pending
-                                    ? t("Your seat", "你的席位")
+                                    ? s.live
+                                      ? t("Your seat", "你的席位")
+                                      : t("You", "你")
                                     : s.live && !c
                                       ? t("Not loaded", "待加载")
                                       : s.live && s.closed
@@ -1147,7 +1175,14 @@ function App({
                                   ••••••
                                 </>
                               ) : pending ? (
-                                t("Awaiting bid", "等待认购")
+                                beforeBid && s.valid ? (
+                                  <span className="draft-amount">
+                                    {t("Draft", "拟认购")} · {fmt(s.amount)}{" "}
+                                    NOVA
+                                  </span>
+                                ) : (
+                                  t("Awaiting bid", "等待认购")
+                                )
                               ) : (
                                 "—"
                               )}
@@ -1198,10 +1233,15 @@ function App({
                                 `With both earlier orders visible, you can calculate your allocation of ${fmt(projected.allocation)} NOVA before you commit.`,
                                 `前两笔订单公开后，你可以在提交认购前算出自己将分得 ${fmt(projected.allocation)} 份 NOVA。`,
                               )
-                            : t(
-                                "Seats are public. Order sizes stay private. On testnet, each bidder signs to open their own receipt.",
-                                "席位状态公开，认购数量保密。在测试网上，每人用钱包签名查看自己的回执。",
-                              )}
+                            : beforeBid
+                              ? t(
+                                  "With sealed orders, you can’t use earlier bids to decide whether to join. Try public orders to see the difference.",
+                                  "认购量保密时，你无法根据前两笔订单决定是否参与。切换到公开认购，看看有什么变化。",
+                                )
+                              : t(
+                                  "Seats are public. Order sizes stay private. On testnet, each bidder signs to open their own receipt.",
+                                  "席位状态公开，认购数量保密。在测试网上，每人用钱包签名查看自己的回执。",
+                                )}
                         </div>
                       )}
                       {canExplain && !showMath && (

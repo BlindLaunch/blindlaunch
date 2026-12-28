@@ -4,13 +4,13 @@
 
 A community wants to reserve a fixed number of tokens for early contributors. If orders are public, a late buyer can work out whether the remaining allocation is worth taking. Sealed orders remove that preview, even when the rules are public.
 
-**Start with the [completed sale](https://blindlaunch-zama-9b67.vercel.app/?view=three)** to check the contract and all eight transactions on BSC Testnet. Select **Access** and switch between wallets A, B and C. Only the matching receipt has a grant for each wallet. This check needs no wallet or signature.
+**Start with the [completed sale](https://blindlaunch-zama-9b67.vercel.app/?view=three)** to check the contract and all eight transactions on BSC Testnet. The verified breakdown shows one deployment, three sealed orders, one settlement and three claims. Select **Access** and switch between wallets A, B and C. Only the matching receipt has a grant for each wallet. This check needs no wallet or signature.
 
 ## 1. See what a public order book reveals
 
-In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), three contributors share 3,000 NOVA. Keep the default request of 1,800. With three positive requests, the public rules narrow your allocation to 1,000–1,800. Select **Try public orders**. Knowing the two earlier requests lets you predict the exact result of 1,200 before committing.
+In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), three contributors share 3,000 NOVA. Keep the default request of 1,800. Compare **Your order** with **Others see**. Change the quantity and the public view stays masked, then return to 1,800. With three positive requests, the public rules narrow your allocation to 1,000–1,800. Select **Try public orders** or, on mobile, **What if orders were public?** Knowing the two earlier requests lets you predict the exact result of 1,200 before committing.
 
-Select **Back to sealed**, then **See my allocation**. Drag the chart to 3,000. Your allocation still stops at 1,200 and your refund rises from 600 to 1,800 credits. The chart holds both sample orders fixed and leaves the original receipt unchanged.
+Select **Back to sealed** (on mobile, **Return to sealed orders**), then **See my allocation**. Drag the chart to 3,000. Your allocation still stops at 1,200 and your refund rises from 600 to 1,800 credits. The chart holds both sample orders fixed and leaves the original receipt unchanged.
 
 [Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare). In both examples, contributors request 4,800 NOVA in total. The same request for 1,800 receives 1,200 in A and 1,000 in B. Only A meets a target of 1,100. The earlier orders explain the difference. **Verify the testnet sale** opens the completed three-wallet run. **Compare access & gas** replays two fixed examples as read-only simulations.
 

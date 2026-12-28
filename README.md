@@ -1,12 +1,12 @@
 # BlindLaunch
 
-BlindLaunch is a private order system for fixed-price community token sales. A project can reserve a limited supply for early contributors and publish the allocation rule. Contributors submit encrypted quantities. Zama FHE lets the contract calculate allocations and refunds without exposing earlier orders to later buyers. Each wallet can open its own receipt. The three-seat prototype runs on BSC Testnet with non-transferable test credits and NOVA.
+BlindLaunch lets communities sell a limited token allocation at a fixed price without publishing order sizes. Early contributors can place orders without giving later buyers a preview of the outcome. Zama FHE lets the contract compute allocations and refunds on encrypted quantities. The three-seat BSC Testnet prototype uses non-transferable test credits and NOVA.
 
 **[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [中文评审指南](docs/judge-zh.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
 
 ## Why keep bids sealed?
 
-[Try the sale](https://blindlaunch-zama-9b67.vercel.app/). Select **Try public orders** to see how a late buyer can use two earlier orders to predict their allocation. Switch back to sealed orders to see what is visible before committing. This comparison uses local examples and requires no wallet.
+**[Try the local demo](https://blindlaunch-zama-9b67.vercel.app/) without a wallet.** Keep the default order of 1,800 NOVA. You see the quantity, while other buyers see a masked order. Your possible allocation is 1,000–1,800. Select **Try public orders** (on mobile, **What if orders were public?**). With earlier orders visible, you know the result before committing. You would receive 1,200 NOVA and get 600 credits back.
 
 [Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare) with the same supply of 3,000 NOVA and demand of 4,800. A contributor requests 1,800 and needs at least 1,100. Only the sizes of the earlier orders differ.
 

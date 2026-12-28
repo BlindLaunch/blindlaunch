@@ -539,8 +539,8 @@ export default function TransactionReview({
   const body = three
     ? result
       ? t(
-          "Zama FHE lets the sale split 3,000 NOVA without exposing earlier bids to later buyers. One tester used three wallets. Each claimed its share and has access only to its own receipt.",
-          "合约用 Zama FHE 分配 3,000 份 NOVA，后入场的人看不到先前的认购额。同一人使用三个测试钱包完成了领取，每个钱包只能查看自己的回执。",
+          "One tester used three wallets. Zama FHE kept order sizes encrypted through settlement. Each wallet can open only its own receipt.",
+          "一位测试者用三个钱包分别认购。合约通过 Zama FHE 在认购量保密的情况下完成结算，每个钱包只能查看自己的回执。",
         )
       : t(
           "BlindLaunch allocates tokens using encrypted bids. Check three test wallets’ bids, claims and receipt permissions directly on BSC Testnet. No wallet or signature needed.",
@@ -598,6 +598,28 @@ export default function TransactionReview({
           </>
         ) : (
           <p>{body}</p>
+        )}
+        {three && result?.complete && result.accessChecked && (
+          <ol
+            className="sale-steps"
+            aria-label={t("Verified transactions by step", "按步骤核验的交易")}
+          >
+            {(["deploy", "join", "settle", "claim"] as const).map((action) => (
+              <li key={action}>
+                <strong>
+                  {
+                    result.transactions.filter((tx) => tx.action === action)
+                      .length
+                  }
+                </strong>
+                {action === "join"
+                  ? t("Sealed orders", "加密认购")
+                  : action === "claim"
+                    ? t("Claims", "领取")
+                    : actions[action]}
+              </li>
+            ))}
+          </ol>
         )}
         {(result?.pairs || (featured && !result)) && (
           <a className="tx-jump" href="#round-transactions">
