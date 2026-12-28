@@ -66,6 +66,59 @@
     gap: 12px;
   }
 }
+.sale-intro .kicker .studio-launch {
+  order: 4;
+  margin-left: auto;
+  font: 650 13px var(--number);
+  letter-spacing: 0;
+  color: var(--mint);
+  background: #15312d;
+  border: 1px solid #2c6258;
+  border-radius: 8px;
+  padding: 7px 12px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.sale-intro .studio-launch:hover {
+  background: #24544a;
+}
+.setup-grid .studio-route {
+  color: var(--mint);
+  font-weight: 700;
+  margin-top: 10px;
+  text-decoration: none;
+}
+@media (max-width: 540px) {
+  .sale-intro .kicker .studio-launch {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .sale-intro .kicker {
+    gap: 6px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 405px) {
+  .sale-intro .kicker {
+    flex-wrap: wrap;
+    line-height: 1.3;
+  }
+  .sale-intro .kicker span:last-child {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .sale-intro .kicker .studio-launch {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .sale-intro .kicker .dot,
+  .sale-intro .kicker .rule {
+    display: none;
+  }
+  .sale-intro .kicker .st-wallet-free {
+    display: none;
+  }
+}
 @media (max-width: 1030px) {
   .launch-bar .subbar .modes svg,
   .launch-bar .proof-link b:first-of-type {

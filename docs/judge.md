@@ -6,6 +6,8 @@ A community wants to reserve a fixed number of tokens for early contributors. If
 
 **Start with the [completed sale](https://blindlaunch-zama-9b67.vercel.app/?view=three)** to check the contract and all eight transactions on BSC Testnet. The verified breakdown shows one deployment, three sealed orders, one settlement and three claims. Select **Access** and switch between wallets A, B and C. Only the matching receipt has a grant for each wallet. This check needs no wallet or signature.
 
+[Try Studio](https://blindlaunch-zama-9b67.vercel.app/?view=studio) to design a sale for 2–8 wallets. Change the price from 2 to 3 tUSD. The allocations stay fixed while issuer proceeds and buyer refunds update. Select **Check contracts without a wallet** for two BSC Testnet simulations with fixed public examples. [See what they verify](studio.md). The completed sale below is the original three-wallet version.
+
 ## 1. See what a public order book reveals
 
 In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), three contributors share 3,000 NOVA. Keep the default request of 1,800. Compare **Your order** with **Others see**. Change the quantity and the public view stays masked, then return to 1,800. With three positive requests, the public rules narrow your allocation to 1,000–1,800. Select **Try public orders** or, on mobile, **What if orders were public?** Knowing the two earlier requests lets you predict the exact result of 1,200 before committing.

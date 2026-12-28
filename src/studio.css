@@ -1,0 +1,573 @@
+.studio .st-jump {
+  display: none;
+}
+.st-probe {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #25323c;
+  padding-top: 16px;
+}
+.studio .st-probe p {
+  font-size: 13px;
+}
+.studio [id="preview"] {
+  scroll-margin: 12px;
+}
+@media (max-width: 780px) {
+  .studio .st-jump {
+    display: inline-flex;
+    margin-top: 12px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+}
+.studio main {
+  max-width: 1136px;
+  padding-bottom: 36px;
+}
+.studio .bar {
+  display: flex;
+  gap: 20px;
+  min-height: 68px;
+  height: auto;
+}
+.studio .lang {
+  margin-left: auto;
+}
+.studio a {
+  color: var(--mint);
+  text-decoration: none;
+}
+.studio a:hover,
+.st-text:hover {
+  color: white;
+}
+.studio a.brand {
+  color: var(--ink);
+}
+.studio svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.studio .st-flex,
+.st-breadcrumb span,
+.st-tag,
+.st-end,
+.st-account,
+.st-party b,
+.studio h2,
+.studio legend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio .st-flex,
+.st-end {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.st-breadcrumb {
+  margin: 24px 0 20px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.st-breadcrumb a,
+.st-end span,
+.st-party > span {
+  color: #a5b6c4;
+}
+.st-breadcrumb span,
+.st-tag,
+.st-party b {
+  color: var(--mint);
+}
+.studio h1 {
+  font-size: clamp(31px, 3.25vw, 48px);
+  letter-spacing: -0.045em;
+  margin: 0 0 11px;
+  overflow-wrap: anywhere;
+}
+.studio p {
+  font-size: 14px;
+  line-height: 1.63;
+  color: #b5c5d1;
+}
+.studio .st-intro {
+  max-width: 900px;
+  font-size: 15px;
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.26fr);
+  align-items: start;
+  gap: 22px;
+  margin-top: 24px;
+}
+.st-panel {
+  border: 1px solid #27333c;
+  border-radius: 20px;
+  background: #10151c;
+  padding: clamp(18px, 2vw, 28px);
+  min-width: 0;
+}
+.st-panel.st-sandbox {
+  background:
+    radial-gradient(ellipse 75% 310px at 96% 0%, #12383380, transparent),
+    linear-gradient(150deg, #101920, #0d131a 68%);
+  border-color: #2a3b41;
+}
+.st-config,
+.st-live {
+  display: grid;
+  gap: 18px;
+}
+.studio .st-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.studio h2,
+.studio legend {
+  font: 650 22px/1.25 var(--number);
+  letter-spacing: -0.035em;
+  padding: 0;
+}
+.studio legend {
+  margin-bottom: 21px;
+}
+.studio legend svg,
+.studio h2 svg {
+  width: 19px;
+  height: 19px;
+  color: var(--mint);
+}
+.studio .st-split,
+.st-contracts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.studio label,
+.st-seats > span {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  color: #c1ced8;
+  font-weight: 640;
+  min-width: 0;
+}
+.studio input,
+.studio select,
+.studio .st-seats button,
+.st-account {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid #2d3d47;
+  border-radius: 9px;
+  background: #0a1016;
+  color: var(--ink);
+  font: 550 16px var(--number);
+  padding: 0 12px;
+  outline-offset: 2px;
+}
+.studio input:focus,
+.studio select:focus {
+  outline: 2px solid #78eecc;
+}
+.studio select {
+  cursor: pointer;
+}
+.studio input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.st-unit {
+  position: relative;
+}
+.st-unit span {
+  position: absolute;
+  right: 11px;
+  top: 13px;
+  font: 550 13px var(--number);
+  color: #9db4c4;
+}
+.st-unit input {
+  padding-right: 56px;
+}
+.studio .st-seats {
+  margin-top: 17px;
+}
+.st-seats > div {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.studio .st-seats button {
+  height: 40px;
+  padding: 0;
+  text-align: center;
+}
+.studio .st-seats [aria-pressed="true"],
+.studio .st-seats button:hover,
+.studio .st-secondary:hover {
+  background: #18362f;
+  color: var(--mint);
+  border-color: #478c79;
+}
+.st-info,
+.st-explain {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.st-info {
+  background: #131f26;
+  border-radius: 12px;
+  padding: 14px;
+}
+.st-info svg,
+.st-explain svg {
+  color: var(--mint);
+  margin-top: 2px;
+}
+.studio .st-info p,
+.st-config > p,
+.studio .st-explain {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.st-info strong {
+  font-size: 14px;
+  display: block;
+  margin-bottom: 4px;
+}
+.studio button.st-action,
+.studio .st-secondary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border-radius: 11px;
+  min-height: 48px;
+  background: var(--mint);
+  color: #09231d;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 12px;
+}
+.studio button.st-action:hover {
+  background: #a1ffdb;
+}
+.studio button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.studio .st-secondary {
+  border: 1px solid #28554c;
+  color: var(--mint);
+  background: #142b26;
+}
+.st-tag {
+  font: 650 12px var(--number);
+  letter-spacing: 0.12em;
+}
+.st-tag .dot {
+  background: var(--mint);
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+}
+.st-text {
+  font: 600 13px var(--number);
+  color: #c3d4df;
+  min-height: 26px;
+}
+.st-sandbox > h2 {
+  margin: 15px 0 6px;
+  font-size: clamp(21px, 2vw, 26px);
+  overflow-wrap: anywhere;
+}
+.st-sandbox > .st-flex + p {
+  margin: 10px 0;
+}
+.st-ledger {
+  margin: 13px 0 15px;
+}
+.st-tr {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 25px minmax(70px, 0.8fr) minmax(100px, 2fr) minmax(
+      102px,
+      1fr
+    );
+  gap: 12px;
+  text-align: right;
+  min-height: 43px;
+  font: 550 15px var(--number);
+  border-bottom: 1px solid #223038;
+}
+.st-tr.st-label {
+  font:
+    650 12px "Manrope Variable",
+    sans-serif;
+  min-height: 35px;
+  color: #b1c3cd;
+}
+.st-tr > span:first-child {
+  color: #93a6b6;
+  text-align: left;
+}
+.st-tr > span:nth-child(2) {
+  text-align: left;
+}
+.st-tr b {
+  font-weight: 650;
+  color: var(--mint);
+}
+.st-tr > b,
+.st-totals div:last-child b {
+  color: #bcaeff;
+}
+.st-tr input {
+  height: 33px;
+  font-size: 15px;
+  padding: 0 9px;
+  border-radius: 7px;
+}
+.st-visual {
+  display: grid;
+  grid-template-columns: 1fr 63px;
+  align-items: center;
+  gap: 4px;
+}
+.st-stack {
+  width: 100%;
+  background: #23313c;
+  height: 6px;
+  display: flex;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.st-stack i:first-child {
+  background: var(--mint);
+}
+.st-stack i + i {
+  background: #b2a2fc;
+}
+.st-totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  color: #b7c5ce;
+  font-weight: 650;
+  font-size: 12px;
+}
+.st-totals b {
+  display: block;
+  font: 650 clamp(18px, 1.7vw, 24px) var(--number);
+  color: var(--ink);
+  margin-top: 5px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.st-totals div:first-child b {
+  color: var(--mint);
+}
+.studio .st-explain {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.studio small {
+  display: block;
+  color: #99acb8;
+  line-height: 1.5;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.studio .st-end {
+  padding: 24px 0;
+  font-size: 13px;
+}
+.studio [role="alert"] {
+  color: #ffb19e;
+}
+.studio fieldset [role="alert"] {
+  margin-top: 10px;
+}
+.studio .st-account {
+  display: flex;
+  max-width: max-content;
+  font-size: 13px;
+  height: 34px;
+}
+.st-party {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid #23313b;
+  font: 500 14px var(--number);
+  min-height: 47px;
+}
+.st-party b {
+  margin-left: auto;
+  font-size: 13px;
+}
+.st-list {
+  margin-bottom: 23px;
+}
+.st-sandbox input[readonly] {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.st-contracts {
+  margin-top: 22px;
+  font-size: 13px;
+  color: #b5c5d1;
+}
+.st-contracts a {
+  display: flex;
+  width: fit-content;
+  margin-top: 6px;
+}
+.st-review,
+.studio .st-note {
+  display: grid;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid #31584b;
+  background: #132723;
+  padding: 15px;
+  color: var(--mint);
+}
+.st-review button {
+  justify-self: start;
+}
+@media (max-width: 930px) {
+  .st-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 14px;
+  }
+  .st-tr {
+    grid-template-columns: 20px 68px 1fr 92px;
+    gap: 7px;
+  }
+  .st-split,
+  .st-contracts {
+    gap: 11px;
+  }
+  .st-tr.st-label,
+  .st-totals {
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px) {
+  .studio main {
+    max-width: 620px;
+  }
+  .st-grid {
+    grid-template-columns: 1fr;
+    margin-top: 18px;
+  }
+  .studio .bar {
+    min-height: 58px;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+  .st-breadcrumb {
+    margin: 16px 0;
+  }
+  .studio .st-end {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .studio .st-intro {
+    font-size: 14px;
+  }
+  .studio .st-account {
+    font-size: 11px;
+    gap: 5px;
+    padding: 0 6px;
+  }
+  .studio .st-account svg {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .studio .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .studio .brand img {
+    width: 24px;
+    height: 24px;
+  }
+  .studio .lang svg {
+    display: none;
+  }
+  .studio .st-split {
+    gap: 12px;
+  }
+  .studio h2,
+  .studio legend {
+    font-size: 19px;
+  }
+  .st-panel {
+    padding: 15px;
+    border-radius: 15px;
+  }
+  .studio .st-account {
+    font-size: 10px;
+  }
+  .st-totals {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 9px;
+  }
+  .st-tr {
+    grid-template-columns: 17px minmax(52px, 0.85fr) 1fr 1fr;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .st-tr input {
+    font-size: 14px;
+    padding: 0 4px;
+  }
+  .st-visual {
+    display: block;
+  }
+  .st-stack {
+    display: none;
+  }
+  .st-party {
+    gap: 9px;
+    font-size: 12px;
+  }
+  .st-party b {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .st-breadcrumb,
+  .st-tag,
+  .st-text {
+    font-size: 11px;
+  }
+  .studio .st-contracts {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .studio .st-split input {
+    padding-left: 8px;
+  }
+  .st-unit span {
+    right: 6px;
+  }
+}

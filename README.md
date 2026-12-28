@@ -4,6 +4,14 @@ BlindLaunch lets communities sell a limited token allocation at a fixed price wi
 
 **[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [中文评审指南](docs/judge-zh.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
 
+## Create a sale with 2–8 wallets
+
+[Open Studio](https://blindlaunch-zama-9b67.vercel.app/?view=studio) · [How to verify it](docs/studio.md)
+
+Choose a token symbol, fixed price, supply, wallet limit and deadline. Edit sample orders to see the shared cap and refunds. Select **Check contracts without a wallet** for an eight-seat deployment simulation and a separate two-buyer payment and settlement check on BSC Testnet.
+
+Studio has its own [sale contract](contracts/StudioSale.sol) and per-sale ERC-7984 assets. A settlement call delivers tokens and refunds unused test tUSD to up to two buyers. Anyone can advance the next batch. These assets have no backing or redemption value. The eight transactions above belong to the original three-seat version.
+
 ## Why keep bids sealed?
 
 **[Try the local demo](https://blindlaunch-zama-9b67.vercel.app/) without a wallet.** Keep the default order of 1,800 NOVA. You see the quantity, while other buyers see a masked order. Your possible allocation is 1,000–1,800. Select **Try public orders** (on mobile, **What if orders were public?**). With earlier orders visible, you know the result before committing. You would receive 1,200 NOVA and get 600 credits back.

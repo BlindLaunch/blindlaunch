@@ -43,7 +43,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
           name: "offline-application-test",
           enforce: "pre",
           resolveId(id, source) {
-            if (id === "./sdk" && /\/src\/(zama|probe)\.ts$/.test(source || ""))
+            if (
+              id === "./sdk" &&
+              /\/src\/(zama|probe|studioChain)\.ts$/.test(source || "")
+            )
               return resolve("scripts/browser-sdk-mock.mjs");
           },
         },
@@ -170,6 +173,10 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
           assert.equal(network.name, "hardhat");
           assert.equal(ethers.getAddress(params[0].from), user().address);
           assert.equal(BigInt(params[0].value || 0), 0n);
+          if (params[0].chainId) {
+            assert.equal(Number(params[0].chainId), 97);
+            delete params[0].chainId;
+          }
           state.writes++;
         }
         try {
@@ -391,6 +398,156 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         network.provider.send("eth_getTransactionReceipt", [hash]),
     });
   }
+  it("Studio previews eight orders, updates refunds and never requests a wallet for sample edits", async function () {
+    const c = await client(0, origin + "/?view=studio", true, "okx");
+    const p = c.page;
+    await p.getByText("LOCAL PREVIEW", { exact: true }).waitFor();
+    const totals = () => p.locator(".st-totals b").allTextContents();
+    assert.deepEqual(await totals(), ["8,000", "16,000", "17,100"]);
+    await p.getByLabel("Unit price").fill("3");
+    assert.deepEqual(await totals(), ["8,000", "24,000", "25,650"]);
+    await p.getByLabel("Sample order 1", { exact: true }).fill("100");
+    assert.deepEqual(await totals(), ["8,000", "24,000", "25,050"]);
+    await p.getByLabel("Token symbol").fill("tusd");
+    await p.getByRole("alert").waitFor();
+    assert.ok(await p.locator(".st-action").isDisabled());
+    await p.getByLabel("Token symbol").fill("TEST");
+    await p.getByRole("button", { name: "中文" }).click();
+    await p.getByText("创建加密认购活动").waitFor();
+    assert.equal(await p.locator(".st-tr input").count(), 8);
+    assert.equal(c.requests, 0);
+  });
+  it("Studio checks two public simulations at one pinned block and clears a stale success on failure", async function () {
+    const c = await client(1, origin + "/?view=studio", true, "okx");
+    const p = c.page;
+    const build = require("../artifacts/contracts/StudioSale.sol/StudioSale.json");
+    const probe = require("../artifacts/contracts/test/StudioProbe.sol/StudioProbe.json");
+    const sample = require("../fixtures/studio.json");
+    let fail = false;
+    const calls = [];
+    await p.route("https://*.bnbchain.org/**", async (route) => {
+      const { method, id, params } = route.request().postDataJSON();
+      assert.ok(
+        ["eth_chainId", "eth_call", "eth_getBlockByNumber"].includes(method),
+      );
+      let result = "0x61";
+      if (method === "eth_getBlockByNumber")
+        result = { number: "0x64", hash: "0x" + "a3".repeat(32) };
+      if (method === "eth_call") {
+        assert.equal(params[0].from, sample.from);
+        assert.equal(params[1], "0x64");
+        const deploy = params[0].data.startsWith(build.bytecode);
+        assert.ok(deploy || params[0].data.startsWith(probe.bytecode));
+        calls.push(deploy ? "deploy" : "payout");
+        result = deploy
+          ? build.deployedBytecode
+          : fail
+            ? "0x00"
+            : probe.deployedBytecode;
+      }
+      await route.fulfill({ json: { id, jsonrpc: "2.0", result } });
+    });
+    const button = p.getByRole("button", {
+      name: "Check contracts without a wallet",
+    });
+    await button.click();
+    await p.getByText(/Simulation passed/).waitFor();
+    assert.deepEqual(calls, ["deploy", "payout"]);
+    fail = true;
+    await button.click();
+    await p.getByText(/could not be confirmed/).waitFor();
+    assert.equal(await p.getByText(/Simulation passed/).count(), 0);
+    assert.equal(c.requests, 0);
+  });
+  it("Studio refuses unknown contracts, insufficient gas and stale wallet approvals", async function () {
+    const bad = await client(
+      0,
+      origin + "/?view=studio&round=" + users[1].address,
+      true,
+      "okx",
+    );
+    await bad.page.getByText(/does not match the Studio contracts/).waitFor();
+    assert.equal(bad.requests, 0);
+    const issuer = await client(1, origin + "/?view=studio", true, "okx");
+    const p = issuer.page,
+      action = p.locator(".st-action");
+    await action.click();
+    await p.getByText("Review deployment").waitFor();
+    issuer.lowBalance = true;
+    await action.click();
+    await p.getByText(/Insufficient test gas/).waitFor();
+    issuer.lowBalance = false;
+    await action.click();
+    await p.getByRole("button", { name: "Deploy sale", exact: true }).waitFor();
+    await p.evaluate(() => window.changeNetwork());
+    await p.getByText("Connect test wallet").waitFor();
+    assert.equal(await p.locator(".st-review").count(), 0);
+    assert.equal(issuer.writes, 0);
+  });
+  it("Studio deploys a four-wallet sale, accepts encrypted deposits, delivers two batches and opens one receipt", async function () {
+    const issuer = await client(0, origin + "/?view=studio", true, "okx");
+    const p = issuer.page;
+    async function action(c, name) {
+      try {
+        await c.page.locator(".st-action").filter({ hasText: name }).click();
+      } catch (e) {
+        console.error(
+          name,
+          (await c.page.locator(".st-config").innerText()).slice(-340),
+        );
+        throw e;
+      }
+    }
+    await p.locator(".st-seats button").filter({ hasText: "4" }).click();
+    await p.getByLabel("Token symbol").fill("TEST");
+    await action(issuer, "Connect");
+    await action(issuer, "Review deployment");
+    await action(issuer, "Deploy sale");
+    await p.getByText("Copy sale link").waitFor();
+    assert.equal(issuer.writes, 1);
+    const link = p.url();
+    assert.match(link, /\?view=studio&round=0x[a-fA-F0-9]{40}$/);
+    const buyers = [];
+    for (const [i, amount] of [500, 750, 7500, 6800].entries()) {
+      const c = await client(i + 1, link, true, "okx");
+      buyers.push(c);
+      await action(c, "Connect");
+      const input = c.page.locator(".st-live input");
+      await input.fill(String(amount));
+      await action(c, "Encrypt & review");
+      assert.equal(c.writes, 0);
+      await action(c, "Confirm encrypted order");
+      await c.page
+        .getByText(i === 3 ? "Ready to settle" : /Order sealed\./)
+        .waitFor();
+      assert.equal(c.writes, 1);
+      assert.equal(c.seals, 1);
+      assert.equal(c.page.url(), link);
+    }
+    await p.getByRole("button", { name: "Refresh", exact: true }).click();
+    for (let i = 0; i < 2; ++i) {
+      await action(issuer, "Review settlement");
+      await action(issuer, "Confirm settlement");
+      await p
+        .locator(".st-party b")
+        .filter({ hasText: "Delivered" })
+        .nth(i * 2 + 1)
+        .waitFor();
+    }
+    assert.equal(issuer.writes, 3);
+    assert.equal(await p.locator(".st-review").count(), 0);
+    const buyer = buyers[2];
+    await buyer.page
+      .getByRole("button", { name: "Refresh", exact: true })
+      .click();
+    await buyer.page.getByText("Sign to view my receipt").click();
+    await buyer.page.getByText("Received · 3,375 TEST").waitFor();
+    await buyer.page.getByText("Refunded · 8,250 tUSD").waitFor();
+    assert.equal(buyer.decryptions, 1);
+    await buyer.page.evaluate(() => window.changeAccount());
+    await buyer.page.getByText("Connect test wallet").waitFor();
+    assert.equal(await buyer.page.locator(".st-review").count(), 0);
+  });
   it("keeps recorded results clearly labeled when a trace is cancelled or offline", async () => {
     const observer = await client(0, origin, true);
     const { page } = observer;

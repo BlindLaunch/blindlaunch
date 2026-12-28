@@ -72,6 +72,7 @@ import { BidReplay, DemoBalance, LocalOrder } from "./LocalOrder";
 import "./localOrder.css";
 import "./saleIntro.css";
 
+const Studio = React.lazy(() => import("./Studio.tsx"));
 const ReadOnly = React.lazy(() => import("./ReadOnly"));
 function Root() {
   const [en, setEn] = useState(() => {
@@ -113,6 +114,18 @@ function Root() {
   const readOnlyView = (
     ["transactions", "rehearsal", "proof", "three"] as const
   ).find((view) => views.includes(view));
+  if (!readOnlyView && views.length === 1 && views[0] === "studio")
+    return (
+      <React.Suspense
+        fallback={
+          <main className="frame" role="status">
+            BlindLaunch · {t("Loading…", "载入中…")}
+          </main>
+        }
+      >
+        <Studio t={t} toggleLanguage={() => selectLanguage(!en)} />
+      </React.Suspense>
+    );
   if (readOnlyView)
     return (
       <React.Suspense
@@ -600,20 +613,31 @@ function App({
                 {!canExplain && !beforeBid && <Orbit />}
                 <div className="description">
                   <div className="kicker">
+                    {beforeBid && (
+                      <a className="studio-launch" href="?view=studio">
+                        {t("+ Create sale", "＋ 创建活动")}
+                      </a>
+                    )}
                     <span className="dot" />
-                    {!s.live
-                      ? beforeBid
-                        ? t("NO WALLET NEEDED", "无需钱包")
-                        : "NOVA"
-                      : s.stale
-                        ? t("UPDATE NEEDED", "待刷新")
-                        : s.settled
-                          ? t("SETTLED", "已结算")
-                          : s.closed
-                            ? t("READY TO SETTLE", "待结算")
-                            : s.live && !c
-                              ? t("BSC TESTNET", "BSC 测试网")
-                              : t("OPEN FOR BIDS", "认购开放中")}
+                    {!s.live ? (
+                      beforeBid ? (
+                        <span className="st-wallet-free">
+                          {t("NO WALLET NEEDED", "无需钱包")}
+                        </span>
+                      ) : (
+                        "NOVA"
+                      )
+                    ) : s.stale ? (
+                      t("UPDATE NEEDED", "待刷新")
+                    ) : s.settled ? (
+                      t("SETTLED", "已结算")
+                    ) : s.closed ? (
+                      t("READY TO SETTLE", "待结算")
+                    ) : s.live && !c ? (
+                      t("BSC TESTNET", "BSC 测试网")
+                    ) : (
+                      t("OPEN FOR BIDS", "认购开放中")
+                    )}
                     <span className="rule" />{" "}
                     <span>
                       {s.live && s.guided

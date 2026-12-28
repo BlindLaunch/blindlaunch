@@ -678,6 +678,14 @@ export default function TestnetSetup({
               <ArrowRight />
             </button>
           )}
+          {!s.wallet && (
+            <a className="studio-route" href="?view=studio">
+              {t(
+                "Create a custom sale · 2–8 wallets →",
+                "自定义活动 · 支持 2–8 个钱包 →",
+              )}
+            </a>
+          )}
           <ol className="setup-steps">
             {[
               t("Connect", "连接钱包"),
