@@ -1,12 +1,14 @@
 # BlindLaunch
 
-BlindLaunch lets a community sell a fixed supply at a fixed price without giving late buyers a preview of earlier orders. Zama FHE computes the allocation and refund on encrypted bids. Each buyer can open their own receipt. This three-seat prototype runs on BSC Testnet with non-transferable test credits and NOVA.
+BlindLaunch is a private order system for fixed-price community token sales. A project can reserve a limited supply for early contributors and publish the allocation rule. Contributors submit encrypted quantities. Zama FHE lets the contract calculate allocations and refunds without exposing earlier orders to later buyers. Each wallet can open its own receipt. The three-seat prototype runs on BSC Testnet with non-transferable test credits and NOVA.
 
 **[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
 
 ## Why keep bids sealed?
 
-[Choose a round](https://blindlaunch-zama-9b67.vercel.app/#compare) if you need at least 1,100 NOVA. Your request is 1,800. Each sale has 3,000 units and 4,800 in total requests. Only the earlier bids differ.
+[Try the sale](https://blindlaunch-zama-9b67.vercel.app/). Select **Try public orders** to see how a late buyer can use two earlier orders to predict their allocation. Switch back to sealed orders to see what is visible before committing. This comparison uses local examples and requires no wallet.
+
+[Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare) with the same supply of 3,000 NOVA and demand of 4,800. A contributor requests 1,800 and needs at least 1,100. Only the sizes of the earlier orders differ.
 
 | Example | Earlier bids | You receive | Your refund | Target |
 | --- | --- | ---: | ---: | --- |

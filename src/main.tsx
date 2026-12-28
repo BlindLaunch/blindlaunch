@@ -263,6 +263,14 @@ function App({
   const c = s.chain;
   const receipt = s.receipt;
   const [mathOpen, setMathOpen] = useState(false);
+  const [publicExample, setPublicExample] = useState(false);
+  // Only the local, unsubmitted example can illustrate an open order book.
+  const beforeBid = page === "simulation" && !s.live && preview && !s.joined;
+  const showExample = beforeBid && publicExample && s.valid;
+  const projected = showExample ? allocate(s.sample).orders[2] : null;
+  useEffect(() => {
+    if (!beforeBid || !s.valid) setPublicExample(false);
+  }, [beforeBid, s.valid]);
   const canExplain = !s.live && !!receipt;
   const showMath = canExplain && mathOpen;
   useEffect(() => {
@@ -590,8 +598,8 @@ function App({
                         </>
                       ) : (
                         <>
-                          {t("Token sale, ", "新币认购，")}
-                          <span>{t("private bids", "金额保密")}</span>
+                          {t("Fixed price, ", "社区代币认购，")}
+                          <span>{t("private orders", "数量保密")}</span>
                         </>
                       )}
                     </h1>
@@ -609,8 +617,8 @@ function App({
                               "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "BlindLaunch uses Zama FHE to allocate tokens without revealing earlier bids. Try the last seat to see your share and refund.",
-                              "BlindLaunch 用 Zama FHE 分配代币，后来的人看不到之前的认购额。试试最后一席，看看能分到多少、退回多少。",
+                              "A community reserves 3,000 NOVA for early contributors. Zama FHE calculates each share without revealing order sizes.",
+                              "项目面向早期贡献者限量发行 NOVA，价格固定。合约用 Zama FHE 计算份额和退款，无需公开每个人的认购数量。",
                             )}
                     </p>
                   )}
@@ -979,7 +987,9 @@ function App({
                         ? t("Sample math", "模拟分配明细")
                         : s.live
                           ? t("Public order book", "公开认购簿")
-                          : t("What others see", "别人看得到什么？")}
+                          : showExample
+                            ? t("Public example", "公开认购示例")
+                            : t("Sealed orders", "私密认购")}
                     </h2>
                     {canExplain ? (
                       <button
@@ -1000,6 +1010,20 @@ function App({
                             {t("Show math", "查看明细")}
                           </>
                         )}
+                      </button>
+                    ) : beforeBid ? (
+                      <button
+                        className="visibility-example"
+                        type="button"
+                        disabled={!s.valid}
+                        aria-pressed={showExample}
+                        aria-controls="demo-visibility"
+                        onClick={() => setPublicExample(!showExample)}
+                      >
+                        {showExample ? <EyeOff /> : <Eye />}
+                        {showExample
+                          ? t("Back to sealed", "返回私密认购")
+                          : t("Try public orders", "对比公开认购")}
                       </button>
                     ) : (
                       <span className="counter">
@@ -1062,8 +1086,16 @@ function App({
                                 <em> · {self}</em>
                               ) : null}
                             </span>
-                            <span className={example ? "sample-amount" : "end"}>
-                              {example ? (
+                            <span
+                              className={
+                                example || (showExample && i < 2)
+                                  ? "sample-amount"
+                                  : "end"
+                              }
+                            >
+                              {showExample && i < 2 ? (
+                                fmt(s.sample[i]) + " NOVA"
+                              ) : example ? (
                                 fmt(i === 0 ? 600 : 2400) +
                                 " " +
                                 t("credits", "积分")
@@ -1110,12 +1142,24 @@ function App({
                   ) : (
                     <>
                       {!showMath && (
-                        <div className="demo-privacy">
-                          <LockKeyhole />
-                          {t(
-                            "Later bidders see occupied seats, but not earlier amounts.",
-                            "后来者能看到已占席位，无法直接查看前面的人认购了多少。",
-                          )}
+                        <div
+                          className={
+                            "demo-privacy" +
+                            (projected ? " preview-public" : "")
+                          }
+                          id="demo-visibility"
+                          aria-live="polite"
+                        >
+                          {projected ? <Eye /> : <LockKeyhole />}
+                          {projected
+                            ? t(
+                                `With both earlier orders visible, you can calculate your allocation of ${fmt(projected.allocation)} NOVA before you commit.`,
+                                `前两笔订单公开后，你可以在提交认购前算出自己将分得 ${fmt(projected.allocation)} 份 NOVA。`,
+                              )
+                            : t(
+                                "In a sealed sale, buyers see which seats are taken. The contract keeps order sizes private through settlement.",
+                                "私密认购只公开席位使用情况，合约在结算时也无需公开个人认购量。",
+                              )}
                         </div>
                       )}
                       <button
@@ -1126,14 +1170,14 @@ function App({
                         <span>
                           <b>
                             {t(
-                              "Why hide the amounts?",
-                              "公开认购额，谁会占优势？",
+                              "The last buyer’s advantage",
+                              "最后一位认购者的信息优势",
                             )}
                           </b>
                           <small>
                             {t(
-                              "Compare the last seat in two token sales",
-                              "对比两轮发行，看看最后一位能怎么选",
+                              "Compare two sales with the same total demand",
+                              "对比总需求相同、分配结果不同的两轮发行",
                             )}
                           </small>
                         </span>

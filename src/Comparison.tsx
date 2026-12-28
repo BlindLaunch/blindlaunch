@@ -109,7 +109,7 @@ export default function Comparison({
             <span className="dot" />
             {revealed
               ? t("LOCAL RESULT", "本地试算结果")
-              : t("THE LAST SEAT", "最后一席")}
+              : t("COMMUNITY SALE", "社区代币发行")}
             <span className="rule" />
             {selected === null
               ? t("A / B · No wallet", "A / B · 无需钱包")
@@ -118,8 +118,8 @@ export default function Comparison({
           <h1 tabIndex={-1} ref={heading} aria-live="polite">
             {!revealed ? (
               t(
-                `Which round can fill ${fmt(target)} NOVA?`,
-                `至少 ${fmt(target)} 份，你选哪轮？`,
+                `Allocation target of ${fmt(target)} NOVA`,
+                `认购目标为至少 ${fmt(target)} 份 NOVA`,
               )
             ) : chosen && selected !== null ? (
               <>
@@ -137,8 +137,8 @@ export default function Comparison({
             {revealed
               ? insight
               : t(
-                  "You request 1,800 NOVA. Each round offers 3,000 and has 4,800 in demand. Choose before you see the earlier bids.",
-                  "你认购 1,800 份。两轮各发行 3,000 份，总需求都是 4,800 份。前两笔金额还保密，先选一轮试试。",
+                  "You’re the last buyer in a fixed-price sale. You request 1,800 NOVA. Both rounds offer 3,000 against orders for 4,800. Pick a round before seeing the other orders.",
+                  "你是最后一位认购者，申请 1,800 份 NOVA。两轮均按固定价格发行 3,000 份，认购总量均为 4,800 份。在其他订单保密时选择一轮，或直接对比分配结果。",
                 )}
           </p>
           <div

@@ -2,9 +2,11 @@
 
 [Live app](https://blindlaunch-zama-9b67.vercel.app/) · [Three-minute demo](https://youtu.be/BvC96zdfZ6E) · [HackQuest entry](https://www.hackquest.io/zh-cn/projects/BlindLaunch-lHEDcK) · [X thread](https://x.com/BlindLaunchApp/status/2133530130362634551) · [Testnet update](https://x.com/BlindLaunchApp/status/2137471583262519585)
 
-## 1. Make the decision as the last buyer
+## 1. See what a public order book reveals
 
-[Choose A or B](https://blindlaunch-zama-9b67.vercel.app/#compare) before the orders are revealed. You request 1,800 NOVA and need at least 1,100. Both sales offer 3,000 units against requests for 4,800. A fills 1,200, while B fills 1,000. A public book would let you choose A in advance. The first buyer cannot make that choice.
+A community reserves 3,000 NOVA for early contributors at a fixed price. In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), select **Try public orders**. With the first two requests visible, the last buyer can calculate their allocation before placing an order. Change the quantity, then select **Back to sealed** to see which information stays private.
+
+[Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare). In both examples, contributors request 4,800 NOVA in total. The same request for 1,800 receives 1,200 in A and 1,000 in B. Only A meets a target of 1,100. The earlier orders explain the difference.
 
 The fixed price and allocation rule are public. Zama FHE keeps the order sizes encrypted while the [contract](../contracts/BlindLaunch.sol#L54-L103) computes a cap, allocates units and credits refunds. Nobody needs to publish their order at settlement. An ordinary commit-and-reveal sale can hide bids during entry, but publishing the openings would expose individual demand afterward.
 

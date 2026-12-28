@@ -1328,6 +1328,54 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
   });
 
+  it("illustrates public demand only before a local order, using the current inputs", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    const requests = [];
+    await page.route("https://*.bnbchain.org/**", (r) => {
+      requests.push(r.request().url());
+      return r.abort();
+    });
+    const example = page.locator(".visibility-example");
+    const amounts = page.locator("#demo-book .sample-amount");
+    const note = page.locator("#demo-visibility");
+    const input = page.locator("#amount");
+    await example.waitFor();
+    assert.equal(await amounts.count(), 0);
+    await example.press("Enter");
+    assert.deepEqual(await amounts.allTextContents(), [
+      "600 NOVA",
+      "2,400 NOVA",
+    ]);
+    assert.match(await note.innerText(), /1,200 NOVA/);
+    await page.locator(".quick button").filter({ hasText: "900" }).click();
+    assert.match(await note.innerText(), /900 NOVA/);
+    await page.locator(".lang").click();
+    assert.match(await note.innerText(), /900 份 NOVA/);
+    await input.fill("");
+    assert.equal(await example.isDisabled(), true);
+    assert.equal(await amounts.count(), 0);
+    await input.fill("1500");
+    assert.equal(await example.getAttribute("aria-pressed"), "false");
+    await example.click();
+    await page.locator(".instant").click();
+    await page.locator(".reconciled").waitFor();
+    assert.equal(await amounts.count(), 0);
+    assert.equal(await example.count(), 0);
+    assert.match(
+      await page.locator(".reconciled").innerText(),
+      /1,200 \+ 300 = 1,500/,
+    );
+    await page.locator(".to-testnet").click();
+    await page.locator(".setup-panel").waitFor();
+    assert.equal(
+      await page.locator(".visibility-example,.preview-public").count(),
+      0,
+    );
+    assert.deepEqual(requests, []);
+    assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
+  });
+
   it("explains each demo fill and moves to wallet setup only on request", async () => {
     const c = await client(0, origin + "/", true, "okx");
     const { page } = c;
@@ -1335,7 +1383,7 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".lang").click();
     await page
       .locator(".bid-headline")
-      .filter({ hasText: "新币认购" })
+      .filter({ hasText: "社区代币认购" })
       .waitFor();
     assert.equal(await page.locator(".check-menu button:visible").count(), 0);
     await page.locator(".check-menu summary").click();
