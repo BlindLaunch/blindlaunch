@@ -30,7 +30,7 @@ In the footer, **Verification tools → Verify FHE** opens sample A at `/#verify
 
 ## Access and gas
 
-Open **Why privacy?**, reveal the two rounds and select **Check both rounds**. You can also use **Verification tools → Access & gas → Run on BSC Testnet** in the footer. Both routes start the same check in a fresh session. The browser runs two execution checks followed by two instrumented simulations at one BSC Testnet block. It checks the chain ID and confirms the block hash again before showing either new result. Switching between those pages keeps the check running. Leaving both pages cancels it. A provider retry repeats all four calls. A cancelled or failed run preserves the last complete result. Where session storage is available, a refresh restores the last successful public report as an unverified reference. Close the tab or dismiss the restored record to clear it.
+Open [Why privacy?](https://blindlaunch-zama-9b67.vercel.app/#compare), reveal the two rounds and select **Compare access & gas** to replay the examples. **Verify the testnet sale** opens the [completed three-wallet sale](#review-a-deployed-round-without-a-wallet) separately. You can also use **Verification tools → Access & gas → Run on BSC Testnet** in the footer. Both routes start the same check in a fresh session. The browser runs two execution checks followed by two instrumented simulations at one BSC Testnet block. It checks the chain ID and confirms the block hash again before showing either new result. Switching between those pages keeps the check running. Leaving both pages cancels it. A provider retry repeats all four calls. A cancelled or failed run preserves the last complete result. Where session storage is available, a refresh restores the last successful public report as an unverified reference. Close the tab or dismiss the restored record to clear it.
 
 **Save full report** downloads the pair summary and gas trace in one JSON file. **Open report** reads a full report or a standalone gas trace up to 16 KiB on the device. It checks chain, contract versions, caller, the ordered samples, stage counts and gas totals. For a full report the block numbers, block hashes and inputs must agree. The browser uses only the block reference and 16 readings from the file. The file cannot choose a URL, transaction or executable code. The local check cannot authenticate the person who made the report or its outcome.
 
@@ -93,6 +93,19 @@ The browser tests cover an offline or cancelled report refresh, a one-wallet sal
 ## Review a deployed round without a wallet
 
 The [published round](https://blindlaunch-zama-9b67.vercel.app/?view=three) and `npm run verify:published` both read the [same eight transactions](../fixtures/bsc97-150948513.json). The verifier checks receipt status, events, wallet pairs, runtime code and access at one block. It checks the block hash again before returning success. The public RPC is a trust assumption. For a second view, compare the transaction links with BscScan.
+
+In **By wallet**, A, B and C follow the seat order in the verified sale. Each row pairs the bid and collection by address, even if collection happens in a different order. **Timeline** includes deployment and settlement.
+
+In **Access**, select A, B or C. For example, B can open receipt B. The [permission check](../contracts/test/ReceiptAccessProbe.sol) must confirm all of the following for the bid, allocation, refund and balance of every participant at the same block.
+
+| Who | Required result for each receipt |
+| --- | --- |
+| Its holder | A grant on all four fields |
+| Each of the other two wallets | No grant on any field |
+| Sale contract | Permission to compute on all four encrypted fields |
+| Public | Public decryption disabled for all four fields |
+
+The selector summarizes that successful check. Switching viewers does not impersonate a wallet, request a signature or read any amount. Rechecking clears the previous result. If a check fails, the interface keeps the public references and hides the access view. The probe covers these accounts and the public decryption flag, so it cannot rule out a grant to an unrelated address.
 
 The [video example](judge.md#3-compare-the-recording-with-the-local-calculation) uses only the three bids disclosed by the operator. Expanding the table runs no wallet or network operation. The calculation is available even if the public check fails. A displayed total cannot establish a successful chain check. The transaction export contains no amounts.
 
