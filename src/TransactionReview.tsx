@@ -7,6 +7,8 @@ import {
   Clock3,
   Download,
   ListChecks,
+  CirclePlay,
+  LockKeyhole,
   RefreshCw,
   ShieldCheck,
   Upload,
@@ -28,12 +30,13 @@ import {
   threeWalletRound,
   verifyPublishedRound,
   type PublishedView,
+  type WalletPair,
 } from "./publishedRound.mts";
 import { normalizeSale } from "./publicRound.mts";
 import { atBlock } from "./replay.mts";
 import { testnet } from "./testnet.mts";
 import { short } from "./model";
-import DemoVideo, { DemoReceipts } from "./DemoVideo";
+import DemoVideo, { DemoReceipts, receiptChapter } from "./DemoVideo";
 import TransactionShare from "./TransactionShare";
 import { guidedLink, rehearsalQuery } from "./guidedUrl.mts";
 
@@ -121,6 +124,86 @@ function problem(code: string, t: Translate) {
   }
 }
 
+// ReceiptAccessProbe checks every field for the holder, sale, both peers and
+// public decryption. Render this view only after the entire pinned check passes.
+function ReceiptAccess({ pairs, t }: { pairs: WalletPair[]; t: Translate }) {
+  const [index, select] = useState(0);
+  const viewer = pairs[index];
+  const walletName = (seat: number) =>
+    t("Wallet ", "钱包 ") + receiptChapter(seat).wallet;
+  return (
+    <section
+      className="grant-view"
+      aria-label={t("Receipt permissions", "回执权限")}
+    >
+      <h3>
+        {t("Whose receipts can each wallet read?", "每个钱包能查看谁的回执？")}
+      </h3>
+      <div
+        className="grant-accounts"
+        role="group"
+        aria-label={t("Check access for", "选择查看权限的钱包")}
+      >
+        {pairs.map(({ seat, account }, i) => (
+          <button
+            key={account}
+            type="button"
+            aria-pressed={viewer.account === account}
+            onClick={() => select(i)}
+          >
+            {walletName(seat)}
+          </button>
+        ))}
+      </div>
+      <div className="grant-records" aria-live="polite" aria-atomic="true">
+        <div className="grant-viewer">
+          {t("Checking access for ", "查看权限 ")}
+          <a
+            href={testnet.explorer + "address/" + viewer.account}
+            target="_blank"
+            rel="noreferrer"
+            title={viewer.account}
+          >
+            <code>{short(viewer.account)}</code>
+            <ArrowUpRight />
+          </a>
+        </div>
+        {pairs.map(({ seat, account }) => {
+          const granted = account === viewer.account;
+          return (
+            <div className="grant-row" key={account} data-granted={granted}>
+              <span>
+                {t("Receipt ", "回执 ")}
+                {receiptChapter(seat).wallet}
+              </span>
+              <strong>
+                {granted ? <CircleCheck /> : <LockKeyhole />}
+                {granted
+                  ? t("All 4 fields", "可查看全部 4 项")
+                  : t("No access", "无权查看")}
+              </strong>
+            </div>
+          );
+        })}
+      </div>
+      <p>
+        {t(
+          "Only the holder and the sale contract have grants among the addresses checked. The contract uses the encrypted order, allocation, refund and balance. Public decryption is off.",
+          "核验的地址中，只有回执持有人和发行合约获得授权。合约使用加密的认购量、获配量、退款和余额。四项均未开放公开解密。",
+        )}
+      </p>
+      <a
+        href="https://github.com/BlindLaunch/blindlaunch/blob/main/contracts/test/ReceiptAccessProbe.sol"
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t("Inspect the permission checks", "查看权限核验代码")}
+        <ArrowUpRight />
+      </a>
+    </section>
+  );
+}
+
 export default function TransactionReview({
   fragment,
   featured,
@@ -145,7 +228,9 @@ export default function TransactionReview({
   const [sample, setSample] = useState("");
   const [busy, setBusy] = useState<"open" | "verify">();
   const [count, update] = useState(0);
-  const [timeline, setTimeline] = useState(false);
+  const [group, setGroup] = useState<"wallet" | "access" | "timeline">(
+    "wallet",
+  );
   const ref = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   // Only the two built-in rounds trigger a check on entry. Manual
@@ -171,6 +256,7 @@ export default function TransactionReview({
     fail("");
     setBusy(step);
     setResult(undefined);
+    setGroup("wallet");
     update(0);
     return job;
   }
@@ -419,7 +505,7 @@ export default function TransactionReview({
         <p>{body}</p>
         {result?.pairs && (
           <a className="tx-jump" href="#round-transactions">
-            {t("See the bids and claims", "查看认购与领取记录")} <ArrowDown />
+            {t("View transactions and access", "查看交易和权限")} <ArrowDown />
           </a>
         )}
         {three && (
@@ -640,26 +726,37 @@ export default function TransactionReview({
           >
             <button
               type="button"
-              aria-pressed={!timeline}
-              onClick={() => setTimeline(false)}
+              aria-pressed={group === "wallet"}
+              onClick={() => setGroup("wallet")}
             >
               {t("By wallet", "按钱包")}
             </button>
+            {result.accessChecked && (
+              <button
+                type="button"
+                aria-pressed={group === "access"}
+                onClick={() => setGroup("access")}
+              >
+                {t("Access", "查看权限")}
+              </button>
+            )}
             <button
               type="button"
-              aria-pressed={timeline}
-              onClick={() => setTimeline(true)}
+              aria-pressed={group === "timeline"}
+              onClick={() => setGroup("timeline")}
             >
               {t("Timeline", "按时间")}
             </button>
           </div>
         )}
-        {result?.pairs && !timeline ? (
+        {result?.pairs && result.accessChecked && group === "access" ? (
+          <ReceiptAccess pairs={result.pairs} t={t} />
+        ) : result?.pairs && group === "wallet" ? (
           <div className="wallet-pairs">
             <p>
               {t(
-                "Open a bid and its claim on BscScan. The sender should match in both transactions.",
-                "在 BscScan 打开同一行的认购和领取，核对两笔交易的发送地址是否一致。",
+                "Match each bid and claim by sender on BscScan. The video timestamps open the corresponding receipts.",
+                "在 BscScan 核对同一钱包的认购和领取地址。点击时间可跳到视频中对应的回执。",
               )}
             </p>
             {result.pairs.map(({ seat, account, bid, claim }) => (
@@ -667,8 +764,21 @@ export default function TransactionReview({
                 <div className="between">
                   <strong>
                     {t("Wallet ", "钱包 ")}
-                    {seat}
+                    {receiptChapter(seat).wallet}
                   </strong>
+                  <a
+                    className="pair-film"
+                    href={receiptChapter(seat).href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={t(
+                      `Watch wallet ${receiptChapter(seat).wallet} at ${receiptChapter(seat).time}`,
+                      `观看钱包 ${receiptChapter(seat).wallet} 的回执，${receiptChapter(seat).time}`,
+                    )}
+                  >
+                    <CirclePlay />
+                    {receiptChapter(seat).time}
+                  </a>
                   <a
                     href={testnet.explorer + "address/" + account}
                     target="_blank"
@@ -741,7 +851,7 @@ export default function TransactionReview({
             ))}
           </ol>
         )}
-        {featured && (!result?.pairs || timeline) && (
+        {featured && (!result?.pairs || group === "timeline") && (
           <small>
             {t(
               "Open any transaction to inspect it on BscScan.",

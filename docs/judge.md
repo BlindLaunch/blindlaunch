@@ -2,11 +2,13 @@
 
 [Live app](https://blindlaunch-zama-9b67.vercel.app/) · [Three-minute demo](https://youtu.be/BvC96zdfZ6E) · [HackQuest entry](https://www.hackquest.io/zh-cn/projects/BlindLaunch-lHEDcK) · [X thread](https://x.com/BlindLaunchApp/status/2133530130362634551) · [Testnet update](https://x.com/BlindLaunchApp/status/2137471583262519585)
 
+**Start with the [completed sale](https://blindlaunch-zama-9b67.vercel.app/?view=three)** to check the contract and all eight transactions on BSC Testnet. Select **Access** and switch between wallets A, B and C. Only the matching receipt has a grant for each wallet. This check needs no wallet or signature.
+
 ## 1. See what a public order book reveals
 
 A community reserves 3,000 NOVA for early contributors at a fixed price. In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), select **Try public orders**. With the first two requests visible, the last buyer can calculate their allocation before placing an order. Change the quantity, then select **Back to sealed** to see which information stays private.
 
-[Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare). In both examples, contributors request 4,800 NOVA in total. The same request for 1,800 receives 1,200 in A and 1,000 in B. Only A meets a target of 1,100. The earlier orders explain the difference.
+[Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare). In both examples, contributors request 4,800 NOVA in total. The same request for 1,800 receives 1,200 in A and 1,000 in B. Only A meets a target of 1,100. The earlier orders explain the difference. **Verify the testnet sale** opens the completed three-wallet run. **Compare access & gas** replays two fixed examples as read-only simulations.
 
 The fixed price and allocation rule are public. Zama FHE keeps the order sizes encrypted while the [contract](../contracts/BlindLaunch.sol#L54-L103) computes a cap, allocates units and credits refunds. Nobody needs to publish their order at settlement. An ordinary commit-and-reveal sale can hide bids during entry, but publishing the openings would expose individual demand afterward.
 
@@ -14,8 +16,8 @@ The fixed price and allocation rule are public. Zama FHE keeps the order sizes e
 
 [Open the verifier](https://blindlaunch-zama-9b67.vercel.app/?view=three). One operator controlled three test wallets on BSC Testnet, chain 97.
 
-- **By wallet** pairs each bid and claim by sender. Open both transactions in one row and compare the From addresses on BscScan. **Timeline** includes deployment and settlement.
-- **Access** covers the bid, allocation, refund and credit balance of each wallet. The [probe](../contracts/test/ReceiptAccessProbe.sol) checks that each holder and the sale contract have access. Expect public decryption on **0 of 12** fields and **0 of 24** grants to the other two seats.
+- **By wallet** pairs each bid and claim by sender. Open both transactions in one row and compare the From addresses on BscScan. Each timestamp opens that wallet's receipt in the demo. **Timeline** includes deployment and settlement.
+- **Access** covers the bid, allocation, refund and credit balance of each wallet. The [probe](../contracts/test/ReceiptAccessProbe.sol) checks that each holder and the sale contract have access. Expect public decryption on **0 of 12** fields and **0 of 24** grants to the other two seats. The view summarizes these checks for the three participants at the displayed block. The sale contract can compute on all twelve encrypted fields. No global search for grants to unrelated addresses is performed.
 - **Reproduce** with Node 24, `npm ci` and `npm run verify:published`. Check for `complete: true`, `accessChecked: true` and three claims. The [eight references](../fixtures/bsc97-150948513.json) and [contract](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452) are available if an RPC is temporarily unavailable.
 
 ## 3. Compare the recording with the local calculation

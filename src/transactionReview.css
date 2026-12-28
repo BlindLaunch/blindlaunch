@@ -219,6 +219,8 @@
   gap: 8px;
 }
 .tx-switch {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
   border-bottom: 1px solid var(--line);
   margin-top: 12px;
 }
@@ -237,6 +239,90 @@
 .tx-switch button[aria-pressed="true"] {
   color: var(--mint);
   border-color: currentColor;
+}
+.grant-view {
+  padding: 16px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.grant-view h3 {
+  margin: 0 0 13px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.grant-accounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.grant-accounts button {
+  border: 1px solid #334452;
+  border-radius: 8px;
+  background: #151f29;
+  min-height: 40px;
+  font-size: 13px;
+}
+.grant-accounts button[aria-pressed="true"] {
+  border-color: #5cc49f;
+  color: var(--mint);
+  background: #12312c;
+}
+.grant-view a,
+.grant-viewer,
+.grant-row,
+.grant-row strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.grant-view a {
+  width: fit-content;
+  color: var(--mint);
+  font-weight: 650;
+}
+.grant-view a:hover,
+.wallet-pair .between .pair-film:hover {
+  text-decoration: underline;
+}
+.grant-viewer {
+  flex-wrap: wrap;
+  color: #b9ccd6;
+  margin: 16px 0 8px;
+}
+.grant-row {
+  padding: 13px 10px;
+  border-radius: 6px;
+  justify-content: space-between;
+}
+.grant-row strong {
+  font: 650 13px var(--number);
+  letter-spacing: 0;
+  color: #c2b8fa;
+}
+.grant-row[data-granted="true"] {
+  background: #142c2a;
+}
+.grant-row[data-granted="true"] strong {
+  color: var(--mint);
+}
+.grant-view p {
+  margin: 14px 0 10px;
+  line-height: 1.6;
+  color: #c0ceda;
+}
+.wallet-pair .between .pair-film {
+  margin: 0 auto 0 12px;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 390px) {
+  .tx-switch button,
+  .grant-accounts button {
+    font-size: 12px;
+  }
+  .wallet-pair .between .pair-film {
+    margin-left: 3px;
+  }
 }
 .wallet-pairs {
   font-size: 13px;
@@ -552,7 +638,7 @@
     font-size: 12px;
   }
   .tx-contract code {
-    font-size: clamp(10px, 2.9vw, 12px);
+    font-size: clamp(9px, 2.75vw, 12px);
   }
   .tx-featured .tx-ledger li code {
     flex: none;

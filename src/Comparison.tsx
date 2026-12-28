@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ShieldCheck,
+  Fingerprint,
   ArrowRight,
   ChevronRight,
   Check,
@@ -9,13 +11,13 @@ import {
   LockKeyhole,
   RefreshCw,
   Download,
-  Fingerprint,
   X,
 } from "lucide-react";
 import { allocate, type Bids } from "./allocation.mts";
 import { lastBid, pair, targets } from "./fillRange.mts";
 import FillChart, { TargetResult } from "./FillChart";
 import { fmt } from "./model";
+import { threeQuery } from "./journalUrl.mts";
 import {
   matchingSteps,
   reviewFailure,
@@ -85,7 +87,7 @@ export default function Comparison({
       ? t("Review saved report", "查看待复核报告")
       : report
         ? t("View testnet report", "查看测试网报告")
-        : t("Check both rounds", "核验两轮结果");
+        : t("Compare access & gas", "对比样例权限和 Gas");
   const insight =
     target <= b
       ? t(
@@ -181,36 +183,37 @@ export default function Comparison({
           </div>
         ) : (
           <div className="pick-options" key="result">
-            <button
-              className="primary check-now"
-              disabled={review.opening}
-              onClick={(e) => {
-                if (e.detail <= 1) inspect();
-              }}
+            <a
+              className="compare-sale"
+              href={threeQuery}
+              target="_blank"
+              rel="noreferrer"
             >
-              <Fingerprint />
-              {checkLabel}
-            </button>
+              <ShieldCheck />
+              {t("Verify the testnet sale", "核验测试网实测记录")}
+              <ArrowUpRight />
+            </a>
             <small>
-              {busy
-                ? t("Read-only check in progress", "只读复核中")
-                : review.reference
-                  ? t("Unverified", "待复核") +
-                    " · #" +
-                    review.reference.target.block
-                  : report
-                    ? t("Last successful check", "上次成功复核") +
-                      " · #" +
-                      report.block
-                    : t(
-                        "BSC Testnet · Read only · No wallet",
-                        "BSC 测试网 · 只读 · 无需钱包",
-                      )}
+              {t(
+                "3 wallets · 8 transactions · Read only",
+                "3 个钱包 · 8 笔交易 · 只读核验",
+              )}
             </small>
-            <button className="start-over" onClick={() => decide(null)}>
-              <RotateCcw />
-              {t("Choose again", "重新选择")}
-            </button>
+            <div className="compare-more">
+              <button
+                className="check-now"
+                disabled={review.opening}
+                onClick={(e) => {
+                  if (e.detail <= 1) inspect();
+                }}
+              >
+                {checkLabel}
+              </button>
+              <button className="start-over" onClick={() => decide(null)}>
+                <RotateCcw />
+                {t("Choose again", "重新选择")}
+              </button>
+            </div>
           </div>
         )}
       </section>

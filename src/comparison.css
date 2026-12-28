@@ -602,8 +602,8 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.pick-options > div button,
-.pick-options button.check-now {
+.pick-options > div:not(.compare-more) button,
+.pick-options .compare-sale {
   height: 48px;
   font: 750 15px var(--number);
   width: 100%;
@@ -615,9 +615,32 @@
   color: #180e2a;
   background: #bcafff;
 }
-.pick-options > div button:hover:enabled {
+.pick-options .compare-sale {
+  border-radius: 11px;
+}
+.pick-options > div:not(.compare-more) button:hover:enabled,
+.pick-options .compare-sale:hover {
   color: #06140f;
   filter: brightness(1.08);
+}
+.pick-options > .compare-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0 10px;
+}
+.pick-options > .compare-more button {
+  width: auto;
+}
+.compare-more .check-now {
+  color: var(--mint);
+  padding: 0;
+  font-size: 12px;
+  height: 36px;
+}
+.compare-more .check-now:hover:enabled {
+  text-decoration: underline;
 }
 .pick-options button.reveal-only,
 .pick-options button.start-over {
@@ -681,7 +704,7 @@
   .comparison .decision .pick-options {
     flex: 1 1 100%;
   }
-  .decision .pick-options .check-now {
+  .decision .pick-options .compare-sale {
     font-size: 14px;
   }
 }
@@ -696,8 +719,8 @@
   .decision .pick-options {
     gap: 2px;
   }
-  .pick-options > div button,
-  .pick-options button.check-now {
+  .pick-options > div:not(.compare-more) button,
+  .pick-options .compare-sale {
     height: 43px;
   }
   .decision .pick-options .start-over {

@@ -19,8 +19,8 @@ With a public order book, the last buyer can calculate both outcomes before ente
 
 ## What you can verify without a wallet
 
-1. **On BSC Testnet** the [public verifier](https://blindlaunch-zama-9b67.vercel.app/?view=three) matches the sale code, eight transactions and permissions on 12 encrypted fields at a common snapshot. Under **By wallet**, each bid is paired with its claim by sender. One operator controlled the three test wallets.
-2. **In the recording** [each wallet authorizes decryption](https://youtu.be/BvC96zdfZ6E?t=106). Open **Recalculate the three demo receipts** on the verifier to check the disclosed bids against the [local allocation rule](src/allocation.mts). Public claim events reveal neither the amounts nor whether the operator opened a receipt.
+1. **On BSC Testnet** the [public verifier](https://blindlaunch-zama-9b67.vercel.app/?view=three) matches the sale code, eight transactions and permissions on 12 encrypted fields at a common snapshot. Select **Access** and switch between wallets A, B and C. Each wallet has a grant for the four fields on its own receipt, with no grants to the two other participants. The [read-only probe](contracts/test/ReceiptAccessProbe.sol) checks these permissions at the displayed block. One operator controlled the three test wallets.
+2. **In the recording** [each wallet authorizes decryption](https://youtu.be/BvC96zdfZ6E?t=106). Under **By wallet**, compare the sender of each bid and claim on BscScan, then follow the timestamp on that row. Open **Recalculate the three demo receipts** on the verifier to check the disclosed bids against the [local allocation rule](src/allocation.mts). Public claim events reveal neither the amounts nor whether the operator opened a receipt.
 3. **In the code** follow [encrypted input, settlement and claims](contracts/BlindLaunch.sol#L54-L103), [the permission checks](contracts/test/ReceiptAccessProbe.sol) and [the paired contract test](test/sale.js). [Run the checks locally](#reproduce) or inspect the [CI results](https://github.com/BlindLaunch/blindlaunch/actions/workflows/check.yml).
 
 ## Try it

@@ -518,6 +518,11 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       return r.abort();
     });
     await page.locator(".take-a").click();
+    const direct = page.locator(".compare-sale");
+    assert.equal(await direct.getAttribute("href"), "?view=three");
+    assert.equal(await direct.getAttribute("rel"), "noreferrer");
+    assert.equal(await direct.getAttribute("target"), "_blank");
+    assert.equal(attempts, 0);
     await page.locator(".check-now").click();
     await page.locator(".trace-failure").waitFor();
     assert.equal(await page.locator(".checked-summary").count(), 0);
@@ -1794,7 +1799,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
         .evaluateAll((items) =>
           items.map((link) => link.href.split("/").pop()),
         );
+      assert.equal(
+        await pairs.nth(seat).locator("strong").innerText(),
+        "Wallet " + "ABC"[seat],
+      );
       assert.deepEqual(hrefs, [
+        "BvC96zdfZ6E?t=" + [106, 118, 131][seat],
         accounts[seat],
         transactions[seat + 1].hash,
         transactions[claimIndex].hash,
@@ -1804,18 +1814,41 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
       await page.locator(".demo-video").getAttribute("href"),
       "https://youtu.be/BvC96zdfZ6E?t=106",
     );
+    await page.getByRole("button", { name: "Access", exact: true }).click();
+    const grants = page.locator(".grant-view");
+    await grants.waitFor();
+    assert.equal(await page.locator(".wallet-pairs").count(), 0);
+    for (let i = 0; i < 3; i++) {
+      const view = grants.locator(".grant-accounts button").nth(i);
+      await view.click();
+      assert.equal(await view.getAttribute("aria-pressed"), "true");
+      assert.equal(
+        await grants.locator(".grant-viewer a").getAttribute("href"),
+        "https://testnet.bscscan.com/address/" + accounts[i],
+      );
+      assert.equal(await grants.locator('[data-granted="false"]').count(), 2);
+      assert.equal(
+        await grants.locator('[data-granted="true"] span').innerText(),
+        "Receipt " + "ABC"[i],
+      );
+      assert.equal(await page.locator(".tx-good").count(), 1);
+    }
+    assert.equal(reads, 8);
     await page.getByRole("button", { name: "Timeline" }).click();
     assert.equal(await page.locator(".tx-ledger li").count(), 8);
     await page.getByRole("button", { name: "By wallet" }).click();
     await page.locator(".lang").click();
     assert.equal(await pairs.count(), 3);
     assert.equal(reads, 8);
+    await page.getByRole("button", { name: "查看权限", exact: true }).click();
+    await grants.waitFor();
+    assert.match(await grants.innerText(), /无权查看/);
     access = false;
     await page.locator(".tx-actions .primary").click();
     await page.locator(".tx-problem").waitFor();
     assert.equal(
       await page
-        .locator(".tx-switch,.wallet-pairs,.tx-good,[download]")
+        .locator(".tx-switch,.wallet-pairs,.grant-view,.tx-good,[download]")
         .count(),
       0,
     );

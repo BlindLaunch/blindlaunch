@@ -8,6 +8,16 @@ const film = "https://youtu.be/BvC96zdfZ6E";
 const recording = allocate([600, 2400, 1800]);
 const chapters = [106, 118, 131];
 
+export function receiptChapter(seat: number) {
+  const seconds = chapters[seat - 1];
+  return {
+    wallet: "ABC"[seat - 1],
+    time:
+      Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"),
+    href: film + "?t=" + seconds,
+  };
+}
+
 export function DemoReceipts({ t }: { t: (en: string, zh: string) => string }) {
   const { orders, demand, total } = recording;
   const refunds = orders.reduce((sum, order) => sum + order.refund, 0);
@@ -33,17 +43,12 @@ export function DemoReceipts({ t }: { t: (en: string, zh: string) => string }) {
         </thead>
         <tbody>
           {orders.map((order, index) => {
-            const wallet = "ABC"[index];
-            const seconds = chapters[index];
-            const time =
-              Math.floor(seconds / 60) +
-              ":" +
-              String(seconds % 60).padStart(2, "0");
+            const { wallet, time, href } = receiptChapter(index + 1);
             return (
               <tr key={wallet}>
                 <th scope="row">
                   <a
-                    href={film + "?t=" + seconds}
+                    href={href}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t(
