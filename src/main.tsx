@@ -74,7 +74,7 @@ function Root() {
     const defaultEnglish = !navigator.language.toLowerCase().startsWith("zh");
     try {
       const saved = localStorage.getItem("language");
-      return saved ? saved === "en" : defaultEnglish;
+      return saved === "en" || saved === "zh" ? saved === "en" : defaultEnglish;
     } catch {
       return defaultEnglish;
     }
@@ -82,12 +82,29 @@ function Root() {
   const t = (a: string, b: string) => (en ? a : b);
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "zh-CN";
+  }, [en]);
+  useEffect(() => {
+    function syncLanguage(event: StorageEvent) {
+      if (event.key !== "language") return;
+      try {
+        if (event.storageArea !== localStorage) return;
+        const saved = localStorage.getItem("language");
+        if (saved === "en" || saved === "zh") setEn(saved === "en");
+      } catch {
+        /* Keep the current language when storage is blocked. */
+      }
+    }
+    window.addEventListener("storage", syncLanguage);
+    return () => window.removeEventListener("storage", syncLanguage);
+  }, []);
+  function selectLanguage(english: boolean) {
+    setEn(english);
     try {
-      localStorage.setItem("language", en ? "en" : "zh");
+      localStorage.setItem("language", english ? "en" : "zh");
     } catch {
       /* In-memory preference for restricted browsers. */
     }
-  }, [en]);
+  }
   const views = new URLSearchParams(location.search).getAll("view");
   const readOnlyView = (
     ["transactions", "rehearsal", "proof", "three"] as const
@@ -101,10 +118,14 @@ function Root() {
           </main>
         }
       >
-        <ReadOnly view={readOnlyView} t={t} toggleLanguage={() => setEn(!en)} />
+        <ReadOnly
+          view={readOnlyView}
+          t={t}
+          toggleLanguage={() => selectLanguage(!en)}
+        />
       </React.Suspense>
     );
-  return <App en={en} setEn={setEn} t={t} />;
+  return <App en={en} setEn={selectLanguage} t={t} />;
 }
 
 function App({

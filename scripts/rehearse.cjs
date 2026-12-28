@@ -509,6 +509,24 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.writes, 0);
   });
 
+  it("syncs language across tabs without changing the selected round or local quantity", async () => {
+    const c = await client(0, origin + "/#compare", true, "none");
+    const { page } = c;
+    await page.locator(".take-b").click();
+    const demo = await page.context().newPage();
+    await demo.goto(origin + "/");
+    await demo.locator("#amount").fill("900");
+    await demo.locator(".lang").click();
+    await page.locator('html[lang="zh-CN"] .picked-round').waitFor();
+    assert.equal(await page.locator(".picked-round h2 em").innerText(), "B");
+    await page.locator(".lang").click();
+    await demo.locator('html[lang="en"] #amount').waitFor();
+    assert.equal(await demo.locator("#amount").inputValue(), "900");
+    assert.equal(await page.locator(".picked-round h2 em").innerText(), "B");
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+    await demo.close();
+  });
+
   it("keeps failures and imported reports distinct from a successful last-seat check", async () => {
     const c = await client(0, origin + "/#compare", true);
     const { page } = c;
