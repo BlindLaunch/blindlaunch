@@ -395,6 +395,83 @@
     margin-left: 0;
   }
 }
+.tx-summary .tx-alternative {
+  margin-top: 6px;
+}
+.sale-source {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b8c9d5;
+}
+.sale-source summary,
+.sale-source a {
+  color: var(--mint);
+  font-weight: 650;
+}
+.sale-source summary {
+  cursor: pointer;
+  padding: 13px 0;
+}
+.sale-source summary:hover,
+.sale-source a:hover {
+  color: #fff;
+}
+.sale-source ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sale-source li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 9px;
+  padding: 5px 0 10px;
+}
+.sale-source li > span {
+  font: 600 12px/23px var(--number);
+  color: #92acbf;
+}
+.sale-source p {
+  margin: 3px 0;
+}
+.sale-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sale-source a svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.sale-source > a {
+  min-height: 44px;
+}
+.sale-runtime {
+  border: 1px solid #2b3a44;
+  background: #0b1219;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.sale-runtime strong {
+  font: 650 12px/1.5 var(--number);
+  letter-spacing: normal;
+  color: #b8c9d5;
+}
+.tx-review .sale-runtime code {
+  display: block;
+  max-width: 34ch;
+  word-break: break-all;
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  user-select: all;
+  margin-top: 5px;
+  color: #e0ebf6;
+}
 .tx-contract {
   padding: 16px 0;
   margin-top: 20px;

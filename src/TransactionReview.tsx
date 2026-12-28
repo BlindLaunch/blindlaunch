@@ -118,10 +118,94 @@ function problem(code: string, t: Translate) {
       );
     default:
       return t(
-        "Couldn't complete the testnet check. Your references are still here. Try again.",
+        "The testnet check could not finish. Try again.",
         "测试网核验未完成，记录已保留，可稍后重试。",
       );
   }
+}
+
+// These line links describe the standard three-wallet sale only. Pin them to
+// the source reviewed against its runtime, independently of subsequent UI edits.
+const contractBase =
+  "https://github.com/BlindLaunch/blindlaunch/blob/6c787718f398b996ce3da8ae813717e60934b41c/contracts/";
+
+function SaleSource({
+  runtimeHash,
+  t,
+}: {
+  runtimeHash?: string;
+  t: Translate;
+}) {
+  const steps = [
+    [
+      "L54-L67",
+      t("Submit a sealed order", "加密认购"),
+      t(
+        "The contract checks the input proof and caps the encrypted request at 3,000.",
+        "合约校验输入证明，将加密认购量限制在 3,000 份以内。",
+      ),
+    ],
+    [
+      "L69-L87",
+      t("Allocate without revealing orders", "保密分配"),
+      t(
+        "Encrypted comparisons set one cap for all buyers. Smaller requests fill first. No buyer has to reveal their order at settlement.",
+        "合约在密文上比较订单，算出统一的分配上限，优先满足较小的订单。结算时无需公开个人认购量。",
+      ),
+    ],
+    [
+      "L89-L103",
+      t("Return unused credits", "领取与退回积分"),
+      t(
+        "The contract credits the difference and grants the caller access to their own receipt. Addresses and claim times remain public.",
+        "合约退回未使用的积分，授权领取人查看自己的回执。钱包地址和领取时间仍然公开。",
+      ),
+    ],
+  ];
+  return (
+    <details className="sale-source">
+      <summary>
+        {t("How the contract keeps bids private", "合约如何保护认购隐私")}
+      </summary>
+      <ol>
+        {steps.map(([range, title, detail], index) => (
+          <li key={range}>
+            <span aria-hidden="true">0{index + 1}</span>
+            <div>
+              <a
+                href={contractBase + "BlindLaunch.sol#" + range}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {title}
+                <ArrowUpRight />
+              </a>
+              <p>{detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {runtimeHash && (
+        <div className="sale-runtime">
+          <strong>
+            {t("Matched runtime · Keccak-256", "运行时代码匹配 · Keccak-256")}
+          </strong>
+          <code>{runtimeHash}</code>
+        </div>
+      )}
+      <a
+        href={t(
+          "https://github.com/BlindLaunch/blindlaunch/blob/main/docs/judge.md#check-the-contract-code",
+          "https://github.com/BlindLaunch/blindlaunch/blob/main/docs/judge-zh.md#复核合约代码",
+        )}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t("Reproduce the checks locally", "查看本地核验步骤")}
+        <ArrowUpRight />
+      </a>
+    </details>
+  );
 }
 
 // ReceiptAccessProbe checks every field for the holder, sale, both peers and
@@ -193,7 +277,7 @@ function ReceiptAccess({ pairs, t }: { pairs: WalletPair[]; t: Translate }) {
         )}
       </p>
       <a
-        href="https://github.com/BlindLaunch/blindlaunch/blob/main/contracts/test/ReceiptAccessProbe.sol"
+        href={contractBase + "test/ReceiptAccessProbe.sol"}
         target="_blank"
         rel="noreferrer"
       >
@@ -502,10 +586,28 @@ export default function TransactionReview({
                 : t("TRANSACTION REVIEW", "交易核验")}
         </div>
         <h1 aria-live="polite">{headline}</h1>
-        <p>{body}</p>
-        {result?.pairs && (
+        {featured && error ? (
+          <>
+            {issue}
+            <p className="tx-alternative">
+              {t(
+                "Open the transaction links on BscScan to inspect the senders and events. Receipt permissions are still unverified.",
+                "可用下方的交易链接前往 BscScan 核对发送地址和交易事件。回执权限仍待核验。",
+              )}
+            </p>
+          </>
+        ) : (
+          <p>{body}</p>
+        )}
+        {(result?.pairs || (featured && !result)) && (
           <a className="tx-jump" href="#round-transactions">
-            {t("View transactions and access", "查看交易和权限")} <ArrowDown />
+            {result?.pairs
+              ? t("View transactions and access", "查看交易和权限")
+              : t(
+                  "View " + rows.length + " transaction links",
+                  "查看 " + rows.length + " 笔交易链接",
+                )}{" "}
+            <ArrowDown />
           </a>
         )}
         {three && (
@@ -531,6 +633,12 @@ export default function TransactionReview({
             <ArrowUpRight />
           </a>
         </div>
+        {three && (
+          <SaleSource
+            runtimeHash={result?.accessChecked ? result.runtimeHash : undefined}
+            t={t}
+          />
+        )}
         {featured && result && (
           <dl className="proof-facts">
             <div>
@@ -627,7 +735,7 @@ export default function TransactionReview({
             ))}
           </ul>
         )}
-        {issue}
+        {!featured && issue}
         <div className="tx-actions">
           {featured && busy === "verify" && (
             <progress

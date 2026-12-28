@@ -657,8 +657,8 @@ function App({
                               "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "Three contributors share 3,000 NOVA. Zama FHE lets the contract allocate tokens without revealing order sizes.",
-                              "三位社区贡献者认购 3,000 份 NOVA。合约通过 Zama FHE 计算每人份额，无需公开个人认购量。",
+                              "Your community has set aside 3,000 NOVA. Choose how many to request. Zama FHE keeps order sizes private through settlement.",
+                              "社区为贡献者预留了 3,000 份 NOVA。填入认购量，合约用 Zama FHE 分配，结算时也无需公开个人订单。",
                             )}
                     </p>
                   )}

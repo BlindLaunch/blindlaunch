@@ -2,7 +2,7 @@
 
 BlindLaunch is a private order system for fixed-price community token sales. A project can reserve a limited supply for early contributors and publish the allocation rule. Contributors submit encrypted quantities. Zama FHE lets the contract calculate allocations and refunds without exposing earlier orders to later buyers. Each wallet can open its own receipt. The three-seat prototype runs on BSC Testnet with non-transferable test credits and NOVA.
 
-**[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
+**[Verify eight testnet transactions](https://blindlaunch-zama-9b67.vercel.app/?view=three)** · [Watch the 3-minute demo](https://youtu.be/BvC96zdfZ6E) · [Judge walkthrough](docs/judge.md) · [中文评审指南](docs/judge-zh.md) · [Contract on BscScan](https://testnet.bscscan.com/address/0x0DfA834Ba282D44257c3d1975E95539A9e269452)
 
 ## Why keep bids sealed?
 
@@ -21,7 +21,7 @@ With a public order book, the last buyer can calculate both outcomes before ente
 
 1. **On BSC Testnet** the [public verifier](https://blindlaunch-zama-9b67.vercel.app/?view=three) matches the sale code, eight transactions and permissions on 12 encrypted fields at a common snapshot. Select **Access** and switch between wallets A, B and C. Each wallet has a grant for the four fields on its own receipt, with no grants to the two other participants. The [read-only probe](contracts/test/ReceiptAccessProbe.sol) checks these permissions at the displayed block. One operator controlled the three test wallets.
 2. **In the recording** [each wallet authorizes decryption](https://youtu.be/BvC96zdfZ6E?t=106). Under **By wallet**, compare the sender of each bid and claim on BscScan, then follow the timestamp on that row. Open **Recalculate the three demo receipts** on the verifier to check the disclosed bids against the [local allocation rule](src/allocation.mts). Public claim events reveal neither the amounts nor whether the operator opened a receipt.
-3. **In the code** follow [encrypted input, settlement and claims](contracts/BlindLaunch.sol#L54-L103), [the permission checks](contracts/test/ReceiptAccessProbe.sol) and [the paired contract test](test/sale.js). [Run the checks locally](#reproduce) or inspect the [CI results](https://github.com/BlindLaunch/blindlaunch/actions/workflows/check.yml).
+3. **In the code** open **How the contract keeps bids private** underneath the sale address. [Compare the deployed runtime with a local build](docs/judge.md#check-the-contract-code) and follow [encrypted input, settlement and claims](contracts/BlindLaunch.sol#L54-L103), [the permission checks](contracts/test/ReceiptAccessProbe.sol) and [the paired contract test](test/sale.js). [Run the checks locally](#reproduce) or inspect the [CI results](https://github.com/BlindLaunch/blindlaunch/actions/workflows/check.yml).
 
 ## Try it
 
@@ -58,7 +58,7 @@ refund = bid - fill
 final credits = 3000 - fill
 ~~~
 
-If all orders exceed the equal share, the cap is 1,000. Otherwise the smallest request is filled first. The next two share the remainder, with the second-smallest order also fully satisfied when it fits. If two large orders tie for the last indivisible unit, the unit stays unissued. There is no first-come tie break. Timing affects entry to the three seats.
+If all orders exceed the equal share, the cap is 1,000. Otherwise the smallest request is filled first. The next two share the remainder, with the second-smallest order also fully satisfied when it fits. When the remaining supply is odd and two orders exceed half of it, integer division leaves one unit unissued. There is no first-come tie break. Timing affects entry to the three seats.
 
 ## Trust and disclosure
 

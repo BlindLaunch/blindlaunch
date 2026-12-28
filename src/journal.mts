@@ -271,6 +271,7 @@ export async function verifyJournal(
     address,
     block: round.block,
     blockHash: round.blockHash,
+    runtimeHash: round.runtimeHash,
     guided: round.guided,
     participants: round.eligible,
     claims: round.claims,

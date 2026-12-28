@@ -1767,6 +1767,64 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.requests + c.writes + c.decryptions, 0);
   });
 
+  it("keeps the source and all public links reachable on a narrow screen without claiming a live match offline", async () => {
+    const c = await client(0, origin + "/", true, "none");
+    const { page } = c;
+    let calls = 0;
+    await page.setViewportSize({ width: 320, height: 760 });
+    await page.route("https://*.bnbchain.org/**", (route) => {
+      calls++;
+      return route.abort();
+    });
+    await page.goto(origin + "/?view=three");
+    await page.locator(".tx-problem").waitFor();
+    const first = calls;
+    const info = page.locator(".sale-source");
+    assert.equal(await info.locator("ol").isVisible(), false);
+    await info.locator("summary").press("Enter");
+    const hrefs = await info
+      .locator("li a")
+      .evaluateAll((links) => links.map((a) => a.href));
+    const sha = "6c787718f398b996ce3da8ae813717e60934b41c";
+    assert.deepEqual(
+      hrefs,
+      ["54-L67", "69-L87", "89-L103"].map(
+        (range) =>
+          "https://github.com/BlindLaunch/blindlaunch/blob/" +
+          sha +
+          "/contracts/BlindLaunch.sol#L" +
+          range,
+      ),
+    );
+    assert.match(
+      await page.locator(".tx-alternative").innerText(),
+      /permissions are still unverified/,
+    );
+    assert.equal(
+      await page
+        .locator(".sale-runtime,.tx-good,.grant-view,[download]")
+        .count(),
+      0,
+    );
+    await page.locator(".lang").click();
+    assert.match(await info.locator("ol").innerText(), /无需公开个人认购量/);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    const jump = page.locator(".tx-jump");
+    await jump.click();
+    await page.waitForFunction(() => location.hash === "#round-transactions");
+    assert.equal(await page.locator(".tx-ledger li a").count(), 8);
+    assert.equal(calls, first);
+    await page.goto(origin + "/?view=proof");
+    await page.locator(".tx-problem").waitFor();
+    assert.equal(await info.count(), 0);
+    assert.equal(await page.locator(".tx-ledger li a").count(), 4);
+    assert.equal(c.requests + c.writes + c.decryptions, 0);
+  });
   it("recalculates disclosed video examples offline only on the three-wallet showcase", async () => {
     const c = await client(0, origin + "/", true, "none");
     const { page } = c;
@@ -1904,6 +1962,12 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     );
     assert.equal(reads, 8);
     assert.equal(await pairs.count(), 3);
+    await page.locator(".sale-source summary").click();
+    assert.equal(
+      await page.locator(".sale-runtime code").innerText(),
+      ethers.keccak256(sale.deployedBytecode),
+    );
+    assert.equal(await page.locator(".tx-alternative").count(), 0);
     for (const [seat, claimIndex] of [6, 7, 5].entries()) {
       const hrefs = await pairs
         .nth(seat)
@@ -1960,7 +2024,9 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     await page.locator(".tx-problem").waitFor();
     assert.equal(
       await page
-        .locator(".tx-switch,.wallet-pairs,.grant-view,.tx-good,[download]")
+        .locator(
+          ".tx-switch,.wallet-pairs,.grant-view,.tx-good,.sale-runtime,[download]",
+        )
         .count(),
       0,
     );
