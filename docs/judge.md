@@ -6,7 +6,9 @@
 
 ## 1. See what a public order book reveals
 
-A community reserves 3,000 NOVA for early contributors at a fixed price. In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), select **Try public orders**. With the first two requests visible, the last buyer can calculate their allocation before placing an order. Change the quantity, then select **Back to sealed** to see which information stays private.
+In the [local demo](https://blindlaunch-zama-9b67.vercel.app/), three contributors share 3,000 NOVA. Keep the default request of 1,800. The public rules alone narrow your allocation to 1,000–1,800. Select **Try public orders**. Knowing the two earlier requests lets you predict the exact result of 1,200 before committing.
+
+Select **Back to sealed**, then **See my allocation**. Drag the chart to 3,000. Your allocation still stops at 1,200 and your refund rises from 600 to 1,800 credits. The chart holds both sample orders fixed and leaves the original receipt unchanged.
 
 [Compare two rounds](https://blindlaunch-zama-9b67.vercel.app/#compare). In both examples, contributors request 4,800 NOVA in total. The same request for 1,800 receives 1,200 in A and 1,000 in B. Only A meets a target of 1,100. The earlier orders explain the difference. **Verify the testnet sale** opens the completed three-wallet run. **Compare access & gas** replays two fixed examples as read-only simulations.
 

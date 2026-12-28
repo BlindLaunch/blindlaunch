@@ -1,6 +1,7 @@
 import {
   enumerateFills,
   exampleName,
+  sealedBounds,
   pair,
   splitAt,
   targets,
@@ -48,6 +49,36 @@ test("every possible third bid against the default peers balances the receipt", 
     });
   }
 });
+test("sealed demo bounds use no peer data and both limits are attainable", () => {
+  for (const invalid of [0, -1, 3001, NaN, 1.1, "1000"])
+    assert.throws(() => sealedBounds(invalid));
+  for (let bid = 1; bid <= supply; bid++) {
+    const { low, high } = sealedBounds(bid);
+    assert.equal(low, allocate([supply, supply, bid]).orders[2].allocation);
+    assert.equal(high, allocate([1, 1, bid]).orders[2].allocation);
+    assert.ok(low <= high && high <= bid);
+  }
+});
+
+test("the receipt curve matches each integer request and its refund", () => {
+  for (const [a, b] of [
+    ...examples,
+    pair[1],
+    [1, 1],
+    [999, 1000],
+    [1001, 999],
+  ]) {
+    const cap = allocate([a, b, supply]).orders[2].allocation;
+    for (let bid = 1; bid <= supply; bid++) {
+      const r = allocate([a, b, bid]).orders[2];
+      const { low, high } = sealedBounds(bid);
+      assert.ok(low <= r.allocation && r.allocation <= high);
+      assert.equal(r.allocation, Math.min(bid, cap));
+      assert.equal(r.refund, Math.max(0, bid - cap));
+    }
+  }
+});
+
 test("ordered combinations across the rounding boundaries match the contract formula", () => {
   const values = [
     1, 2, 3, 500, 599, 600, 998, 999, 1000, 1001, 1002, 1199, 1200, 1201, 1499,

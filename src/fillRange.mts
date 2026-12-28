@@ -1,4 +1,21 @@
-import { allocate, comparison, examples, type Bids } from "./allocation.mts";
+import {
+  allocate,
+  comparison,
+  examples,
+  supply,
+  type Bids,
+} from "./allocation.mts";
+
+// Three occupied demo seats. Only the public rules and the user's own
+// request enter this interval. Each other seat can request 1..supply.
+export function sealedBounds(request: number) {
+  if (!Number.isInteger(request) || request < 1 || request > supply)
+    throw Error("Invalid request");
+  return {
+    low: Math.min(request, Math.floor(supply / 3)),
+    high: Math.min(request, supply - 2),
+  };
+}
 
 // A public counterfactual with the same totals as A and B.
 // This module has no connection to a wallet, an active round or an RPC.

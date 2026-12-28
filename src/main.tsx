@@ -67,6 +67,8 @@ import { rehearsalQuery } from "./guidedUrl.mts";
 import { reviewQuery, threeQuery } from "./journalUrl.mts";
 import "./demo.css";
 import "./onboarding.css";
+import { BidReplay, DemoBalance, LocalOrder } from "./LocalOrder";
+import "./localOrder.css";
 
 const ReadOnly = React.lazy(() => import("./ReadOnly"));
 function Root() {
@@ -294,6 +296,10 @@ function App({
   }, [beforeBid, s.valid]);
   const canExplain = !s.live && !!receipt;
   const showMath = canExplain && mathOpen;
+  function openLocalReceipt() {
+    s.showLocalReceipt();
+    focusPanel(".demo-page .receipt-hero");
+  }
   useEffect(() => {
     setMathOpen(false);
   }, [receipt]);
@@ -576,8 +582,18 @@ function App({
         ) : (
           !lab && (
             <>
-              <section className={s.live ? "hero round-live" : "hero"}>
-                <Orbit />
+              <section
+                className={
+                  s.live
+                    ? "hero round-live"
+                    : canExplain
+                      ? "hero receipt-hero"
+                      : "hero"
+                }
+                tabIndex={canExplain ? -1 : undefined}
+                aria-labelledby={canExplain ? "local-receipt-title" : undefined}
+              >
+                {!canExplain && <Orbit />}
                 <div className="description">
                   <div className="kicker">
                     <span className="dot" />
@@ -611,7 +627,10 @@ function App({
                       {nextTask} <b>NOVA</b>
                     </h1>
                   ) : (
-                    <h1 className="bid-headline">
+                    <h1
+                      className="bid-headline"
+                      id={canExplain ? "local-receipt-title" : undefined}
+                    >
                       {receipt ? (
                         <>
                           {t("You got ", "你分到 ")}
@@ -638,8 +657,8 @@ function App({
                               "你已占到最后一席。按下方提示完成结算和领取，查看分配与退款。",
                             )
                           : t(
-                              "A community reserves 3,000 NOVA for early contributors. Zama FHE calculates each share without revealing order sizes.",
-                              "项目面向早期贡献者限量发行 NOVA，价格固定。合约用 Zama FHE 计算份额和退款，无需公开每个人的认购数量。",
+                              "Three contributors share 3,000 NOVA. Zama FHE lets the contract allocate tokens without revealing order sizes.",
+                              "三位社区贡献者认购 3,000 份 NOVA。合约通过 Zama FHE 计算每人份额，无需公开个人认购量。",
                             )}
                     </p>
                   )}
@@ -664,6 +683,7 @@ function App({
                     </div>
                   </div>
                 </div>
+                {canExplain && <BidReplay bids={s.sample} t={t} />}
               </section>
               {s.live && s.addr && <RoundControls key={s.addr} s={s} t={t} />}
               <div className={s.live ? "grid live-workspace" : "grid"}>
@@ -688,6 +708,7 @@ function App({
                                   ? t("How many NOVA?", "你想认购多少份？")
                                   : t("My bid", "我的认购")}
                     </h2>
+                    {beforeBid && <DemoBalance t={t} />}
                     {s.live && (
                       <span className="pill">
                         <LockKeyhole />
@@ -715,13 +736,20 @@ function App({
                     <PrivateRead s={s} t={t} />
                   ) : s.bidPhase ? (
                     <BidProgress s={s} t={t} />
+                  ) : beforeBid ? (
+                    <LocalOrder
+                      input={s.input}
+                      edit={s.setInput}
+                      valid={s.valid}
+                      projected={projected?.allocation}
+                      submit={openLocalReceipt}
+                      t={t}
+                    />
                   ) : preview ? (
                     <div className="form">
                       <div className="between">
                         <label htmlFor="amount">
-                          {s.live
-                            ? t("Bid amount", "认购金额")
-                            : t("Your bid", "填写或选择数量")}
+                          {t("Bid amount", "认购金额")}
                         </label>
                         <span>
                           {t("Available", "可用")} <b>3,000</b>{" "}
@@ -741,21 +769,12 @@ function App({
                           aria-invalid={!s.valid}
                         />
                         <span>
-                          {s.live ? (
-                            <>
-                              <span className="coin">C</span>
-                              {t("Credits", "测试积分")}
-                            </>
-                          ) : (
-                            "NOVA"
-                          )}
+                          <span className="coin">C</span>
+                          {t("Credits", "测试积分")}
                         </span>
                       </div>
                       <div className="quick">
-                        {(s.live
-                          ? [750, 1500, 2250, 3000]
-                          : [600, 900, 1800, 3000]
-                        ).map((n) => (
+                        {[750, 1500, 2250, 3000].map((n) => (
                           <button
                             key={n}
                             disabled={!!s.busy}
@@ -763,26 +782,15 @@ function App({
                             aria-pressed={s.amount === n}
                             className={s.amount === n ? "picked" : ""}
                           >
-                            {s.live
-                              ? n === 3000
-                                ? "MAX"
-                                : n / 30 + "%"
-                              : fmt(n)}
+                            {n === 3000 ? "MAX" : n / 30 + "%"}
                           </button>
                         ))}
                       </div>
                       <div className="between estimate">
                         {s.valid ? (
                           <>
-                            <span>
-                              {s.live
-                                ? t("Requested", "申请份额")
-                                : t("Bid cost before refunds", "认购所需积分")}
-                            </span>
-                            <b>
-                              {fmt(s.amount)}{" "}
-                              {s.live ? "NOVA" : t("credits", "积分")}
-                            </b>
+                            <span>{t("Requested", "申请份额")}</span>
+                            <b>{fmt(s.amount)} NOVA</b>
                           </>
                         ) : (
                           <span role="alert">
@@ -868,10 +876,7 @@ function App({
                         <button
                           className="instant"
                           disabled={!s.valid || !!s.busy}
-                          onClick={() => {
-                            s.showLocalReceipt();
-                            focusPanel(".demo-page .bid");
-                          }}
+                          onClick={openLocalReceipt}
                         >
                           <Zap />
                           {t("See my allocation", "模拟认购，看结果")}
@@ -914,10 +919,9 @@ function App({
                           if (action === "connect") return wallets.start();
                           if (s.live && s.receipt) return s.hide();
                           if (s.stale) return s.run("refresh");
-                          if (
-                            !s.live &&
-                            (action === "reveal" || action === "done")
-                          )
+                          if (!s.live && action === "reveal")
+                            return openLocalReceipt();
+                          if (!s.live && action === "done")
                             focusPanel(".demo-page .bid");
                           return s.run();
                         }}
@@ -973,9 +977,9 @@ function App({
                     >
                       {demoRound ? <Fingerprint /> : <Columns2 />}
                       {demoRound === "A"
-                        ? t("Verify round A", "核验 A 轮")
+                        ? t("Replay sample A", "重放 A 轮模拟")
                         : demoRound === "B"
-                          ? t("Verify round B", "核验 B 轮")
+                          ? t("Replay sample B", "重放 B 轮模拟")
                           : t(
                               "Explore the two standard examples",
                               "查看两组标准样例",
@@ -1107,6 +1111,23 @@ function App({
                                 <em> · {self}</em>
                               ) : null}
                             </span>
+                            {!s.live && i < 2 && (
+                              <span
+                                className={
+                                  "order-track" +
+                                  (showExample ? " disclosed" : "")
+                                }
+                                aria-hidden="true"
+                              >
+                                {showExample && (
+                                  <i
+                                    style={{
+                                      width: (s.sample[i] / 3000) * 100 + "%",
+                                    }}
+                                  />
+                                )}
+                              </span>
+                            )}
                             <span
                               className={
                                 example || (showExample && i < 2)
@@ -1178,10 +1199,35 @@ function App({
                                 `前两笔订单公开后，你可以在提交认购前算出自己将分得 ${fmt(projected.allocation)} 份 NOVA。`,
                               )
                             : t(
-                                "In a sealed sale, buyers see which seats are taken. The contract keeps order sizes private through settlement.",
-                                "私密认购只公开席位使用情况，合约在结算时也无需公开个人认购量。",
+                                "Seats are public. Order sizes stay private. On testnet, each bidder signs to open their own receipt.",
+                                "席位状态公开，认购数量保密。在测试网上，每人用钱包签名查看自己的回执。",
                               )}
                         </div>
+                      )}
+                      {canExplain && !showMath && (
+                        <a
+                          className="sale-record"
+                          href={threeQuery}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <BadgeCheck />
+                          <span>
+                            <b>
+                              {t(
+                                "Check a completed testnet sale",
+                                "核验已完成的测试网轮次",
+                              )}
+                            </b>
+                            <small>
+                              {t(
+                                "3 wallets · 8 transactions · No wallet needed",
+                                "3 个钱包 · 8 笔交易 · 无需连接钱包",
+                              )}
+                            </small>
+                          </span>
+                          <ArrowUpRight />
+                        </a>
                       )}
                       <button
                         className="open-experiment"
@@ -1292,11 +1338,18 @@ function App({
               GitHub <ArrowUpRight />
             </a>
             <a
-              href="https://x.com/BlindLaunchApp"
+              href={
+                canExplain && !lab
+                  ? "https://x.com/BlindLaunchApp/status/2137527797493215525"
+                  : "https://x.com/BlindLaunchApp"
+              }
               rel="noreferrer"
               target="_blank"
             >
-              @BlindLaunchApp <ArrowUpRight />
+              {canExplain && !lab
+                ? t("Feedback on X", "在 X 上反馈")
+                : "@BlindLaunchApp"}{" "}
+              <ArrowUpRight />
             </a>
           </span>
         </footer>

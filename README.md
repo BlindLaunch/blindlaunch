@@ -25,7 +25,7 @@ With a public order book, the last buyer can calculate both outcomes before ente
 
 ## Try it
 
-- [Try a bid](https://blindlaunch-zama-9b67.vercel.app/). Choose **See my allocation** to get an instant result. The simulation runs locally without encryption or transactions.
+- [Try a bid](https://blindlaunch-zama-9b67.vercel.app/). Move the quantity slider and inspect **Possible allocation**. The range assumes three positive integer orders and uses only your request and the public rules. Choose **See my allocation**, then drag the chart to see when a larger bid only increases your refund. This simulation runs locally without encryption or transactions.
 - [Use BSC Testnet](https://blindlaunch-zama-9b67.vercel.app/#testnet). Use a test wallet on chain 97 with tBNB for gas. **One wallet** starts with two public example bids. **Three wallets** starts with three open seats. Only test credits are used.
 - **Verification tools** in the footer opens transaction review, wallet-free rehearsal, encrypted samples and gas comparisons. [Verification notes](docs/verification.md) explain each check and its limits.
 

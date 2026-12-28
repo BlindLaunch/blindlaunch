@@ -1399,6 +1399,100 @@ describe("Isolated browser rehearsal · local EVM · mock FHE and permits", func
     assert.equal(c.requests + c.seals + c.writes + c.decryptions, 0);
   });
 
+  it("keeps the sealed range independent of sample orders and supports pasted quantities", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    const field = page.locator("#amount");
+    const rail = page.locator(".quantity-rail");
+    const estimate = page.locator(".order-range output");
+    const reveal = page.locator(".visibility-example");
+    await field.fill("1,800");
+    assert.equal(await field.inputValue(), "1800");
+    assert.equal(await estimate.innerText(), "1,000 – 1,800 NOVA");
+    await rail.press("End");
+    assert.equal(await field.inputValue(), "3000");
+    assert.equal(await estimate.innerText(), "1,000 – 2,998 NOVA");
+    await rail.press("Home");
+    assert.equal(await estimate.innerText(), "1 NOVA");
+    await field.fill("1，000");
+    assert.equal(await estimate.innerText(), "1,000 NOVA");
+    await field.press("Shift+ArrowUp");
+    await field.press("ArrowDown");
+    assert.equal(await rail.inputValue(), "1099");
+    await field.fill("1,800");
+    await page.locator(".order-range summary").click();
+    await reveal.click();
+    assert.equal(await estimate.innerText(), "1,200 NOVA");
+    await reveal.click();
+    assert.equal(await estimate.innerText(), "1,000 – 1,800 NOVA");
+    for (const input of [
+      "1,80",
+      "1,,800",
+      "1.800",
+      "3,001",
+      "-1,000",
+      "1e3",
+      "2,000.00",
+    ]) {
+      await field.fill(input);
+      await field.press("Enter");
+      assert.equal(await estimate.count(), 0);
+      assert.equal(await page.locator(".instant").isDisabled(), true);
+    }
+    await page.locator(".quick button").nth(2).click();
+    assert.equal(await estimate.innerText(), "1,000 – 1,800 NOVA");
+    assert.equal(c.requests + c.writes + c.decryptions + c.seals, 0);
+  });
+
+  it("compares new requests after settlement without changing a receipt or contacting a wallet", async () => {
+    const c = await client(0, origin + "/", true, "okx");
+    const { page } = c;
+    await page.setViewportSize({ width: 375, height: 667 });
+    const replay = page.locator(".bid-replay");
+    const rail = replay.locator("input");
+    const values = replay.locator(".replay-values b");
+    assert.equal(await replay.count(), 0);
+    await page.locator("#amount").press("Enter");
+    await page.locator(".receipt-hero:focus").waitFor();
+    assert.deepEqual(await values.allTextContents(), ["1,800", "1,200", "600"]);
+    await rail.press("End");
+    assert.deepEqual(await values.allTextContents(), [
+      "3,000",
+      "1,200",
+      "1,800",
+    ]);
+    await replay.locator(".replay-foot button").click();
+    assert.deepEqual(await values.allTextContents(), ["1,200", "1,200", "0"]);
+    await rail.press("ArrowLeft");
+    assert.deepEqual(await values.allTextContents(), ["1,199", "1,199", "0"]);
+    await page.locator(".lang").click();
+    assert.match(await replay.locator("p").innerText(), /少分得 1 份/);
+    assert.match(
+      await page.locator(".reconciled").innerText(),
+      /1,200 \+ 600 = 1,800/,
+    );
+    await rail.press("Home");
+    assert.deepEqual(await values.allTextContents(), ["1", "1", "0"]);
+    await replay.locator(".replay-heading button").click();
+    assert.equal(await rail.inputValue(), "1800");
+    assert.equal(
+      await page.locator(".sale-record").getAttribute("href"),
+      "?view=three",
+    );
+    assert.equal(
+      await page.locator(".project-links a").last().getAttribute("href"),
+      "https://x.com/BlindLaunchApp/status/2137527797493215525",
+    );
+    await page.locator(".to-testnet").click();
+    assert.equal(
+      await page
+        .locator(".quantity-rail,.order-range,.bid-replay,.sale-record")
+        .count(),
+      0,
+    );
+    assert.equal(c.requests + c.writes + c.decryptions + c.seals, 0);
+  });
+
   it("explains each demo fill and moves to wallet setup only on request", async () => {
     const c = await client(0, origin + "/", true, "okx");
     const { page } = c;
